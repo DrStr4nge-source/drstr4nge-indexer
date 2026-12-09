@@ -72,6 +72,22 @@ class AdminController extends Controller
         return back();
     }
 
+    /** Konto endgültig löschen (mit allem, was daran hängt: Downloads, Merkliste, Zahlungen, Meldungen). */
+    public function deleteUser(Request $request, User $user)
+    {
+        if ($user->id === $request->user()->id) {
+            return back()->with('status', 'Den eigenen Account kannst du nicht löschen.');
+        }
+        if ($user->is_admin && User::where('is_admin', true)->count() <= 1) {
+            return back()->with('status', 'Das ist der letzte Admin, der bleibt.');
+        }
+        $name = $user->email;
+        $user->delete();
+        \Illuminate\Support\Facades\Log::info('Admin hat Konto gelöscht', ['admin' => $request->user()->email, 'konto' => $name]);
+
+        return back()->with('status', 'Konto ' . $name . ' gelöscht.');
+    }
+
     public function groups()
     {
         // Release-Zahl je Gruppe kostet bei Millionen Releases Zeit: 5 Minuten zwischenspeichern
@@ -116,7 +132,7 @@ class AdminController extends Controller
     /** Beim nächsten Crawl die neuesten INDEXER_BACKFILL Artikel noch einmal lesen (z.B. nach einem Parser-Update). */
     public function resetGroup(Newsgroup $group)
     {
-        $group->update(['last_article' => 0]);
+        $group->update(['last_article' => 0, 'backfill_ranges' => null, 'backfill_claims' => null]);
         return back()->with('status', "{$group->name} wird beim nächsten Crawl neu eingelesen.");
     }
 
@@ -208,6 +224,50 @@ class AdminController extends Controller
 
         $label = ['ok' => 'freigegeben', 'spam' => 'als Spam markiert', 'delete' => 'gelöscht'][$data['action']];
         return back()->with('status', ($msg ?? '') . "$count Releases $label.");
+    }
+
+    /**
+     * Wendet alle Blacklist-Regeln auf die schon vorhandenen Releases an.
+     * Läuft in Häppchen: höchstens 5000 Treffer und 25 Sekunden je Klick, damit nichts in eine Zeitüberschreitung läuft.
+     * Gesperrte Releases (eine Admin-Entscheidung) bleiben unberührt.
+     */
+    public function applyBlacklist(Request $request)
+    {
+        $data = $request->validate(['action' => 'required|in:spam,delete']);
+        if (!Blacklist::count()) {
+            return back()->with('status', 'Keine Regeln vorhanden.');
+        }
+        Blacklist::flush();
+        $ende = microtime(true) + 25;
+        $max = 5000;
+        $count = 0;
+        $rest = false;
+
+        Release::lite()->where('locked', false)
+            ->when($data['action'] === 'spam', fn ($q) => $q->where('status', '!=', 'spam'))
+            ->chunkById(500, function ($chunk) use (&$count, &$rest, $data, $ende, $max) {
+                foreach ($chunk as $r) {
+                    // Gleiche Prüfung wie beim Crawlen: bei verschleierten Namen zählt nur der Poster
+                    if (!Blacklist::matches($r->poster, $r->obfuscated ? null : $r->name)) {
+                        continue;
+                    }
+                    // Nicht sperren: Die Regel selbst ist die Entscheidung. So greift ein späteres "Löschen" auch hier.
+                    $data['action'] === 'spam'
+                        ? $r->forceFill(['status' => 'spam'])->save()
+                        : $r->delete();
+                    if (++$count >= $max) {
+                        $rest = true;
+                        return false;
+                    }
+                }
+                if (microtime(true) > $ende) {
+                    $rest = true;
+                    return false;
+                }
+            });
+
+        $label = $data['action'] === 'spam' ? 'als Spam markiert' : 'gelöscht';
+        return back()->with('status', "$count Releases $label." . ($rest ? ' Es sind noch weitere da: noch einmal anwenden.' : ''));
     }
 
     public function blacklist()

@@ -210,7 +210,7 @@ server {
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
         fastcgi_hide_header X-Powered-By;
-        fastcgi_read_timeout 120;
+        fastcgi_read_timeout 300;
     }
 
     location ~ /\.(?!well-known).* {
@@ -363,7 +363,22 @@ install_php() {
     systemctl enable --now "php${PHP_VERSION}-fpm"
     php -r 'exit(version_compare(PHP_VERSION, "8.5.0", ">=") ? 0 : 1);' || die "php zeigt nicht auf PHP 8.5 ($(php -r 'echo PHP_VERSION;'))."
     php -r 'exit(function_exists("imagewebp") ? 0 : 1);' || warn "GD ohne WebP: Cover werden nicht gespeichert."
+    tune_php
     ok "$(php -r 'echo "PHP ", PHP_VERSION;')"
+}
+
+# Zeitlimits von PHP passend zu nginx (fastcgi_read_timeout 300).
+# Ohne das bricht PHP nach 30 Sekunden ab und die Seite zeigt 502/504.
+tune_php() {
+    local ini="/etc/php/${PHP_VERSION}/fpm/conf.d/99-drstr4nge.ini"
+    local pool="/etc/php/${PHP_VERSION}/fpm/pool.d/www.conf"
+    [[ -d "$(dirname "$ini")" ]] || return 0
+    printf '; DrStr4nge Indexer\nmax_execution_time = 300\nmax_input_time = 300\nmemory_limit = 512M\nupload_max_filesize = 20M\npost_max_size = 20M\n' > "$ini"
+    if [[ -f "$pool" ]] && ! grep -q '^request_terminate_timeout' "$pool"; then
+        printf '\n; DrStr4nge Indexer\nrequest_terminate_timeout = 330\n' >> "$pool"
+    fi
+    systemctl reload "php${PHP_VERSION}-fpm" 2>/dev/null || systemctl restart "php${PHP_VERSION}-fpm" 2>/dev/null || true
+    ok "PHP-Zeitlimit auf 300 Sekunden"
 }
 
 install_composer() {
@@ -500,6 +515,11 @@ install_indexer() {
         mkdir -p "$APP_DIR/$d"
         cp -a "$SCRIPT_DIR/$d/." "$APP_DIR/$d/"
     done
+    # Mitgelieferte Bilder (z. B. das Ragnarök-Banner). Nur dieser Unterordner, der Rest von public gehört Laravel.
+    if [[ -d "$SCRIPT_DIR/public/img" ]]; then
+        mkdir -p "$APP_DIR/public/img"
+        cp -a "$SCRIPT_DIR/public/img/." "$APP_DIR/public/img/"
+    fi
     cp -a "$SCRIPT_DIR/docs/ANLEITUNG.md" "$APP_DIR/README-INDEXER.md" 2>/dev/null || cp -a "$SCRIPT_DIR/README.md" "$APP_DIR/README-INDEXER.md"
     cp -a "$SCRIPT_DIR/VERSION" "$APP_DIR/VERSION" 2>/dev/null || true
     cp -a "$SCRIPT_DIR/docker-compose.manticore.yml" "$APP_DIR/" 2>/dev/null || true

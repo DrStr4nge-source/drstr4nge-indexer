@@ -1,5 +1,7 @@
 <?php
 return [
+    'theme' => env('INDEXER_THEME', 'standard'),
+    'width' => env('INDEXER_WIDTH', 'voll'),          // voll | mittig   // standard | ragnarok (im Admin änderbar)
     'version' => trim((string) @file_get_contents(base_path('VERSION'))) ?: '?', // einzige Quelle: Datei VERSION
     // Zeitzone für Anzeige und Zeitplan (gespeichert wird in UTC)
     'timezone' => env('INDEXER_TIMEZONE', 'Europe/Berlin'),
@@ -13,6 +15,13 @@ return [
         'connections' => (int) env('NNTP_CONNECTIONS', 4), // gleichzeitige Verbindungen des Crawlers (eine Gruppe je Verbindung)
     ],
     'backfill'           => (int) env('INDEXER_BACKFILL', 100000), // Artikel beim ersten Crawl (wenn backfill_days = 0)
+    'crawl_head'         => (int) env('INDEXER_CRAWL_HEAD', 200000), // bei mehr Rückstand: erst so viele neueste Artikel lesen, Rest danach nachholen
+    'backfill_rolling'   => (bool) env('INDEXER_BACKFILL_ROLLING', false), // Rückstand reicht nie weiter zurück als die Backfill-Tage der Gruppe: Älteres fällt weg
+    'blind_posts'        => (bool) env('INDEXER_BLIND_POSTS', false), // Artikel ohne jede Betreff-Information (reiner Zufallstext) über den Absender zu einem Release zusammenfassen
+    'crawl_chunk'        => (int) env('INDEXER_CRAWL_CHUNK', 500000), // so viele Artikel Rückstand holt sich ein Prozess auf einmal
+    'crawl_helpers'      => (int) env('INDEXER_CRAWL_HELPERS', 8),    // zusätzliche Prozesse fürs Nachholen (nur freie Verbindungen: NNTP_CONNECTIONS minus Gruppen)
+    'crawl_helpers_per_group' => (int) env('INDEXER_CRAWL_HELPERS_PER_GROUP', 5),
+    'crawl_minutes'      => (int) env('INDEXER_CRAWL_MINUTES', 8),   // so lange je Gruppe und Lauf Rückstand nachholen (0 = ohne Grenze)
     'backfill_days'      => (int) env('INDEXER_BACKFILL_DAYS', 0),    // erster Crawl: so viele Tage zurück, 0 = INDEXER_BACKFILL nutzen
 
     // Pre-Daten aus IRC (indexer:pre-irc, Dienst drstr4nge-pre). Gleiche Namen wie bei NNTmux.
@@ -73,6 +82,8 @@ return [
     'min_completion'     => (int) env('INDEXER_MIN_COMPLETION', 90), // % Teile, ab denen ein Release sichtbar ist
     'free_grabs_per_day' => (int) env('INDEXER_FREE_GRABS', 5),     // VIP = unbegrenzt
     'retention_days'     => (int) env('INDEXER_RETENTION_DAYS', 1000), // ältere Releases werden gelöscht
+    'delete_obfuscated_small_mb' => (int) env('INDEXER_DELETE_OBFUSCATED_SMALL_MB', 50),      // verschleierte unter X MB schon nach Stunden löschen (0 = aus)
+    'delete_obfuscated_small_hours' => (int) env('INDEXER_DELETE_OBFUSCATED_SMALL_HOURS', 6),
     'delete_obfuscated_days' => (int) env('INDEXER_DELETE_OBFUSCATED_DAYS', 3), // verschleierte ohne Namen nach X Tagen löschen, 0 = nie
     'delete_passworded_days' => (int) env('INDEXER_DELETE_PASSWORDED_DAYS', 1), // passwortgeschützte nach X Tagen löschen, 0 = nie
     'delete_incomplete_days' => (int) env('INDEXER_DELETE_INCOMPLETE_DAYS', 1), // unvollständige nach X Tagen ohne neue Teile löschen
@@ -85,7 +96,14 @@ return [
     ],
     'store_spam'         => (bool) env('INDEXER_STORE_SPAM', false),     // false: Blacklist-Treffer gar nicht speichern, Spam ohne Artikel-Liste
     'min_size'           => (int) env('INDEXER_MIN_SIZE', 1048576),    // kleinere Releases gelten als Spam
-    'inspect_per_run'    => (int) env('INDEXER_INSPECT_PER_RUN', 100), // Par2/RAR-Prüfungen pro Lauf
+    // Mindestgröße je Hauptkategorie in MB (gilt für alle Unterkategorien, z.B. 2000 = alle Filme). Kleiner = Spam, wird gelöscht.
+    'min_size_mb' => [
+        2000 => (int) env('INDEXER_MIN_SIZE_MOVIES_MB', 120),   // Filme
+        5000 => (int) env('INDEXER_MIN_SIZE_TV_MB', 120),       // Serien
+    ],
+    'delete_small_hours' => (int) env('INDEXER_DELETE_SMALL_HOURS', 6),   // zu kleine Filme/Serien löschen, wenn der Upload so viele Stunden her ist
+    'inspect_per_run'    => (int) env('INDEXER_INSPECT_PER_RUN', 300), // Par2/RAR-Prüfungen pro Lauf
+    'inspect_min_mb'     => (int) env('INDEXER_INSPECT_MIN_MB', 0), // kleinere Releases gar nicht erst prüfen (0 = alle)
     'inspect_delay_minutes' => (int) env('INDEXER_INSPECT_DELAY_MINUTES', 30), // erst prüfen, wenn so lange keine neuen Teile kamen (Provider braucht Zeit zum Verteilen)
     'api_limit'          => (int) env('INDEXER_API_LIMIT', 60),        // API-Aufrufe pro Minute (Standard)
     'api_limit_vip'      => (int) env('INDEXER_API_LIMIT_VIP', 300),   // API-Aufrufe pro Minute (VIP)

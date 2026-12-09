@@ -69,6 +69,7 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->name('admin.')
     Route::post('/predb/irc/reset', [\App\Http\Controllers\Admin\PreController::class, 'resetIrc'])->name('predb.reset');
     Route::get('/users', [AdminController::class, 'users'])->name('users');
     Route::post('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update');
+    Route::delete('/users/{user}', [AdminController::class, 'deleteUser'])->name('users.destroy');
     Route::get('/groups', [AdminController::class, 'groups'])->name('groups');
     Route::post('/groups', [AdminController::class, 'storeGroup'])->name('groups.store');
     Route::post('/groups/{group}/toggle', [AdminController::class, 'toggleGroup'])->name('groups.toggle');
@@ -83,7 +84,14 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->name('admin.')
     Route::post('/einstellungen', [SettingsController::class, 'update'])->name('settings.update');
     Route::get('/releases', [AdminController::class, 'releases'])->name('releases');
     Route::post('/releases/bulk', [AdminController::class, 'releasesBulk'])->name('releases.bulk');
+    Route::get('/kategorien', [\App\Http\Controllers\Admin\CategoryController::class, 'index'])->name('categories');
+    Route::post('/kategorien', [\App\Http\Controllers\Admin\CategoryController::class, 'store'])->name('categories.store');
+    Route::post('/kategorien/{id}', [\App\Http\Controllers\Admin\CategoryController::class, 'update'])->whereNumber('id')->name('categories.update');
+    Route::delete('/kategorien/{id}', [\App\Http\Controllers\Admin\CategoryController::class, 'destroy'])->whereNumber('id')->name('categories.destroy');
+    Route::get('/mindestgroessen', [\App\Http\Controllers\Admin\MinSizeController::class, 'edit'])->name('minsize');
+    Route::post('/mindestgroessen', [\App\Http\Controllers\Admin\MinSizeController::class, 'update'])->name('minsize.update');
     Route::get('/blacklist', [AdminController::class, 'blacklist'])->name('blacklist');
     Route::post('/blacklist', [AdminController::class, 'storeBlacklist'])->name('blacklist.store');
     Route::delete('/blacklist/{rule}', [AdminController::class, 'destroyBlacklist'])->name('blacklist.destroy');
+    Route::post('/blacklist/anwenden', [AdminController::class, 'applyBlacklist'])->name('blacklist.apply');
 });

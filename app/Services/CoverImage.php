@@ -12,7 +12,9 @@ class CoverImage
     /** @return string|null WebP-Bytes, null bei Fehler oder fehlender WebP-Unterstützung */
     public static function toWebp(string $data, int $maxWidth = 342, int $quality = 80): ?string
     {
-        if (!self::supported() || $data === '') {
+        // Erst die Kopfdaten prüfen: imagecreatefromstring verwarnt bei Müll, und @ hält einen
+        // eigenen Fehlerbehandler (Laravel, PHPUnit) nicht auf.
+        if (!self::supported() || $data === '' || getimagesizefromstring($data) === false) {
             return null;
         }
         $im = @imagecreatefromstring($data);

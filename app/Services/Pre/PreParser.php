@@ -67,6 +67,8 @@ class PreParser
     public static function stripFormatting(string $s): string
     {
         $s = preg_replace('/\x03(\d{1,2}(,\d{1,2})?)?/', '', $s);
-        return preg_replace('/[\x02\x0F\x16\x1D\x1F\x11\x1E]/', '', $s);
+        // Alle übrigen Steuerzeichen mit: ein \x01 oder \x07 mitten im Titel landete sonst
+        // unverändert in der Tabelle, und dieser Titel passt dann zu keinem Release.
+        return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $s);
     }
 }

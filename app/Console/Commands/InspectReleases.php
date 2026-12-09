@@ -23,10 +23,17 @@ class InspectReleases extends Command
         // Erst prüfen, wenn das Release eine Weile keine neuen Teile bekommen hat: frisch hochgeladene Artikel sind beim
         // Provider oft noch nicht überall angekommen (430), und es gibt pro Release nur einen Versuch.
         $delay = max(0, (int) config('indexer.inspect_delay_minutes'));
+        // Spam wird nicht geprüft: unsichtbar, ohne Artikel-Liste und wird beim Aufräumen gelöscht.
+        // Neueste zuerst: bei Rückstau bekommen die frischen Releases ihren Namen, alte laufen ohnehin aus.
+        // Kleine Releases bringen beim PAR2-Lesen und beim PreDB-Abgleich nichts: in verschleierten Gruppen
+        // sind das Zehntausende winzige Posts, die sonst die Prüfung der echten Releases verdrängen.
+        $minBytes = max(0, (int) config('indexer.inspect_min_mb')) * 1024 * 1024;
         $ids = Release::where('inspected', false)
+            ->where('status', '!=', 'spam')
+            ->when($minBytes > 0, fn ($q) => $q->where('size', '>=', $minBytes))
             ->where('completion', '>=', config('indexer.min_completion'))
             ->when($delay > 0, fn ($q) => $q->where('updated_at', '<', now()->subMinutes($delay)))
-            ->orderBy('id')->limit($limit)->pluck('id');
+            ->orderByDesc('id')->limit($limit)->pluck('id');
         if ($ids->isEmpty()) {
             $this->info('Nichts zu prüfen.');
             return self::SUCCESS;
@@ -83,6 +90,12 @@ class InspectReleases extends Command
         $files = $rel->files;
         $names = array_keys($files);
 
+        // 0) Post ohne jede Betreff-Information: einen Artikel laden und aus dem yEnc-Kopf Name und Größe holen
+        if ($rel->obfuscated && self::looksBlind($files) && $this->resolveBlind($nntp, $rel)) {
+            $files = $rel->files;
+            $names = array_keys($files);
+        }
+
         // 1) Echten Namen aus der PAR2-Indexdatei lesen
         if ($rel->obfuscated) {
             $par = $this->pick($files, '/\.par2$/i', '/\.vol\d+\+\d+\.par2$/i');
@@ -118,7 +131,7 @@ class InspectReleases extends Command
         // 3) Mit den echten Dateinamen neu einordnen
         $rel->category_id = \App\Services\Categorizer::detect($rel->name, $names);
         if (!$rel->locked && $rel->status === 'ok') {
-            $rel->status = Classifier::status($rel->name, $names, (int) $rel->size, \App\Models\Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name), (int) config('indexer.min_size'), (array) config('indexer.spam_words'));
+            $rel->status = Classifier::status($rel->name, $names, (int) $rel->size, \App\Models\Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name), Classifier::minSize((int) $rel->category_id), (array) config('indexer.spam_words'));
         }
     }
 
@@ -142,6 +155,68 @@ class InspectReleases extends Command
             }
         }
         return $best;
+    }
+
+    /**
+     * Sieht die Artikel-Liste nach einem Post ohne Betreff-Information aus? Dann sind die "Dateinamen"
+     * die zufälligen Betreffzeilen: keine Endung, je ein Artikel.
+     */
+    public static function looksBlind(array $files): bool
+    {
+        if (count($files) < 3) {
+            return false;
+        }
+        foreach ($files as $name => $f) {
+            if (preg_match('/\.[A-Za-z0-9]{2,4}$/', (string) $name) || (int) ($f['total'] ?? 0) > 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Holt aus dem yEnc-Kopf eines Artikels den echten Dateinamen, die Teilezahl je Datei und die Dateigröße.
+     * Daraus werden Größe und Dateianzahl des Releases geschätzt, damit die PreDB es benennen kann.
+     */
+    private function resolveBlind(Nntp $nntp, Release $rel): bool
+    {
+        $files = $rel->files;
+        // Den Artikel mit den meisten Bytes nehmen: das ist ein RAR-Teil, nicht die nfo oder das Bild
+        $best = null;
+        $bestBytes = -1;
+        $bytes = 0;
+        foreach ($files as $name => $f) {
+            foreach ((array) ($f['segs'] ?? []) as $seg) {
+                $b = (int) ($seg['bytes'] ?? 0);
+                $bytes += $b;
+                if ($b > $bestBytes) {
+                    $bestBytes = $b;
+                    $best = $seg;
+                }
+            }
+        }
+        if (!$best || !isset($best['id'])) {
+            return false;
+        }
+        $lines = $nntp->body((string) $best['id']);
+        $head = trim((string) ($lines[0] ?? ''));
+        if (!str_starts_with($head, '=ybegin')) {
+            return false;
+        }
+        $teile = preg_match('/\btotal=(\d+)/', $head, $m) ? max(1, (int) $m[1]) : 1;
+        $name = preg_match('/\bname=(.+)$/', $head, $m) ? trim($m[1]) : '';
+
+        $rel->real_size = (int) round($bytes / \App\Services\Pre\PreMatcher::YENC_OVERHEAD);
+        $rel->real_files = max(1, (int) round(count($files) / $teile));
+        $rel->real_exact = false;   // geschätzt, nicht aus der PAR2
+
+        $basis = (string) preg_replace('/\.(part\d+|vol\d+\+\d+)?\.?(rar|r\d{2,3}|par2|nfo|sfv|jpg|jpeg|png|txt|mkv|mp4|avi)$/i', '', $name);
+        if ($basis !== '' && mb_strlen($basis) >= 8) {
+            $rel->name = mb_substr($basis, 0, 500);
+        }
+        $this->line(sprintf('%d: Post ohne Betreff gelesen -> %s (%d Dateien geschätzt, %s)', $rel->id, $rel->name,
+            $rel->real_files, \App\Support\Format::bytes((int) $rel->real_size)));
+        return true;
     }
 
     private function firstSegment(Nntp $nntp, array $file, ?int $limit = null): ?string

@@ -45,4 +45,21 @@ class PreMatcherTest extends TestCase
         // Namen ohne Endung: nicht bestimmbar
         $this->assertNull(PreMatcher::measure(['files' => ['8a7sd6f87as6df' => ['segs' => [['bytes' => 1]], 'total' => 1]]]));
     }
+
+    public function test_geschaetzte_werte_bekommen_die_groessere_toleranz(): void
+    {
+        // Aus der PAR2: genau, kleine Toleranz
+        $genau = PreMatcher::measure(['real_size' => 5_000_000_000, 'real_files' => 20, 'real_exact' => true]);
+        $this->assertTrue($genau['exact']);
+        $this->assertSame(20, $genau['files']);
+
+        // Post ohne Betreff-Information: geschätzt, größere Toleranz
+        $grob = PreMatcher::measure(['real_size' => 5_000_000_000, 'real_files' => 20, 'real_exact' => false]);
+        $this->assertFalse($grob['exact']);
+        $this->assertSame(5_000_000_000, $grob['size']);
+        $this->assertGreaterThan(PreMatcher::tolerance(5_000_000_000, true), PreMatcher::tolerance(5_000_000_000, false));
+
+        // Ohne Angabe bleibt es wie bisher genau
+        $this->assertTrue(PreMatcher::measure(['real_size' => 100, 'real_files' => 2])['exact']);
+    }
 }

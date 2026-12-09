@@ -257,6 +257,11 @@ Von Hand: `sudo -u www-data php artisan indexer:pre-fetch`
     cd /var/www/indexer
     sudo -u www-data php artisan indexer:pre-import --nzedb --since=2023-01-01
 
+**skwirll.com** bietet einen Monats-Dump mit über 13 Millionen Pres (SQL, etwa 300 MB gepackt):
+
+    sudo -u www-data php artisan indexer:pre-import --skwirll
+    sudo -u www-data php artisan indexer:pre-import /tmp/skwirll.sql.gz     # schon heruntergeladene Datei
+
 Alle Dumps sind etwa 7 Millionen Einträge und belegen grob 2 GB in der Datenbank, die Sicherung wird entsprechend größer.
 Mit `--since` holst du nur Pres ab einem Datum. Ohne Grund lohnt der ganze Bestand selten, weil nur Releases verknüpft werden,
 die auch in deinen Gruppen auftauchen. Vorhandene Einträge bleiben unverändert, mehrfaches Einspielen schadet nicht. Danach
@@ -378,7 +383,9 @@ Handy und Codes verloren: `php artisan indexer:2fa-reset deine@adresse`.
   Ältere Releases werden dabei nicht gelöscht.
   Eine fehlerhafte Gruppe stoppt die anderen nicht. Nach einem Update kannst du eine Gruppe im Admin mit "Neu einlesen" noch einmal lesen lassen.
 - **Kategorien** (Newznab): Film SD/HD/UHD/BluRay/Anime, TV SD/HD/UHD/Sport/Anime/Doku, Audio, Bücher, Comics, PC, Spiele, Konsolen, XXX. Sonarr und Radarr finden dadurch passende Releases. Anpassbar in `config/indexer.php` und `app/Services/Categorizer.php`.
-- **Verschleierte Releases nicht speichern (BETA):** Admin > Einstellungen. Der Crawler überspringt dann neue Releases ohne echten Namen,
+- **Eigene Kategorien:** Admin > Kategorien. Name, Hauptkategorie (oder neue Hauptkategorie), Nummer (leer = automatisch) und Suchwörter mit Komma. Ein Release kommt hinein, wenn ein Suchwort als ganzes Wort im Namen steht und keine Ausnahme. Unterkategorien nehmen nur Releases ihrer Hauptkategorie; "Nur aus" schränkt auf eine Standard-Kategorie ein (z.B. nur aus TV/Anime). Standard-Kategorien: umbenennen, Suchwörter ergänzen, Zurücksetzen.
+- **Mindestgrößen:** Admin > Mindestgrößen. Je Kategorie und Unterkategorie eine Mindestgröße in MB; kleinere Releases gelten als Spam, werden nicht angezeigt und beim Aufräumen (04:00) gelöscht. Leer = wie die Hauptkategorie, 0 = keine eigene Grenze. Ohne Eintrag gilt für Filme und Serien 120 MB (`INDEXER_MIN_SIZE_MOVIES_MB`, `INDEXER_MIN_SIZE_TV_MB`). Neue Kategorien erscheinen automatisch.
+- **Verschleierte Releases nicht speichern:** Admin > Einstellungen. Der Crawler überspringt dann neue Releases ohne echten Namen,
   die Datenbank bleibt klein. Zurücksetzen: Haken entfernen. Übersprungenes holt "Neu einlesen" einer Gruppe nach.
 - **Verschleierte Namen:** zufällige Namen werden erkannt, versteckt und (`indexer:inspect`) über die PAR2-Datei aufgelöst.
   Bleibt der Name auch in der PAR2-Datei verschleiert, vergleicht `indexer:pre-deobfuscate` (alle 30 Minuten) die echte Größe und
@@ -416,7 +423,7 @@ Handy und Codes verloren: `php artisan indexer:2fa-reset deine@adresse`.
   - Zwei-Faktor-Anmeldung
 - **Befehle:** `indexer:crawl`, `indexer:status`, `indexer:inspect`, `indexer:metadata`, `indexer:tvmaze`, `indexer:cleanup`, `indexer:recategorize`,
   `indexer:search-index`, `indexer:test-nntp`, `indexer:backup`, `indexer:health`, `indexer:pre-irc`, `indexer:pre-fetch`, `indexer:pre-match`,
-  `indexer:pre-deobfuscate`, `indexer:pre-import`, `indexer:repair-split`, `indexer:compress-files`, `indexer:2fa-reset`, `indexer:make-admin mail@beispiel.de --create`.
+  `indexer:pre-deobfuscate`, `indexer:pre-import`, `indexer:repair-split`, `indexer:repair-names`, `indexer:compress-files`, `indexer:2fa-reset`, `indexer:make-admin mail@beispiel.de --create`.
 - **Zeit:** gespeichert wird in UTC, angezeigt und geplant in deutscher Zeit (`INDEXER_TIMEZONE=Europe/Berlin`).
 - **Zeitplan:** steht in `routes/indexer-schedule.php` und kommt mit jedem Update mit.
 - **Tests:** `php artisan test` (Unit- und Feature-Tests).

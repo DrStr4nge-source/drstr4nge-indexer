@@ -34,6 +34,43 @@
                 </div>
 
                 <div>
+                    <label class="tm-label" for="theme">Design</label>
+                    <select class="tm-select" id="theme" name="theme">
+                        @foreach ($themes as $wert => $name)
+                            <option value="{{ $wert }}" @selected(old('theme', $theme) === $wert)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="tm-muted tm-small" style="margin-top:6px">"Ragnarök" bringt dunklere Farben mit Glut-Orange und Gold und zeigt oben ein Banner. Der Aufbau der Seiten bleibt gleich.</p>
+                    @error('theme')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                </div>
+
+                <div>
+                    <label class="tm-label" for="layout_width">Breite</label>
+                    <select class="tm-select" id="layout_width" name="layout_width">
+                        @foreach ($widths as $wert => $name)
+                            <option value="{{ $wert }}" @selected(old('layout_width', $width) === $wert)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="tm-muted tm-small" style="margin-top:6px">Vorgabe für alle. Jeder kann es im eigenen Profil ändern.</p>
+                    @error('layout_width')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                </div>
+
+                <div>
+                    <label class="tm-label" for="banner">Banner</label>
+                    @if ($bannerPath)
+                        <div style="margin-bottom:10px;padding:12px;border:1px solid var(--tm-line);border-radius:10px;background:var(--tm-bg-2)">
+                            <img src="{{ asset('storage/' . $bannerPath) }}" alt="Aktuelles Banner" style="width:100%;max-height:120px;object-fit:cover;border-radius:8px">
+                            <label class="tm-small tm-muted" style="display:flex;align-items:center;gap:8px;margin-top:10px">
+                                <input type="checkbox" name="remove_banner" value="1"> Banner entfernen
+                            </label>
+                        </div>
+                    @endif
+                    <input class="tm-input" id="banner" type="file" name="banner" accept="image/png,image/jpeg,image/webp">
+                    <p class="tm-muted tm-small" style="margin-top:6px">PNG, JPG oder WebP, höchstens 4 MB und 4000 x 1600 Pixel. Breit und flach, etwa 1920 x 590 Pixel. Ohne eigenes Banner zeigt "Ragnarök" das mitgelieferte; beim Standard-Design bleibt der Kopf ohne Bild.</p>
+                    @error('banner')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                </div>
+
+                <div>
                     <label class="tm-label" for="registration_mode">Registrierung neuer User</label>
                     <select class="tm-select" id="registration_mode" name="registration_mode">
                         @foreach (\App\Support\Registration::MODES as $k => $label)
@@ -54,7 +91,7 @@
                 <div style="padding:14px;border:1px solid var(--tm-line);border-radius:10px;background:var(--tm-bg-2)">
                     <label class="tm-small" style="display:flex;align-items:center;gap:8px">
                         <input type="checkbox" name="skip_obfuscated" value="1" @checked(old('skip_obfuscated', $skipObfuscated))>
-                        Verschleierte Releases nicht speichern <span class="tm-chip accent">BETA</span>
+                        Verschleierte Releases nicht speichern
                     </label>
                     <p class="tm-muted tm-small" style="margin-top:6px">Der Crawler überspringt neue Releases ohne echten Namen (Zufallszeichen, unbekannte Poster).
                         Datenbank, Aufräumen und Sicherung bleiben dadurch klein. Nachteil: Releases, die erst über PAR2 oder die PreDB ihren Namen bekämen, fehlen.

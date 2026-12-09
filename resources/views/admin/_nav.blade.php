@@ -1,7 +1,7 @@
 <nav class="tm-tabs">
     @foreach ([
         ['admin.index', 'Übersicht'], ['admin.users', 'User'], ['admin.groups', 'Newsgroups'],
-        ['admin.releases', 'Releases'], ['admin.predb', 'PreDB'], ['admin.reports', 'Meldungen'], ['admin.blacklist', 'Blacklist'], ['admin.payments', 'Zahlungen'],
+        ['admin.releases', 'Releases'], ['admin.predb', 'PreDB'], ['admin.reports', 'Meldungen'], ['admin.blacklist', 'Blacklist'], ['admin.categories', 'Kategorien'], ['admin.minsize', 'Mindestgrößen'], ['admin.payments', 'Zahlungen'],
         ['admin.invites', 'Einladungen'], ['admin.credentials', 'Zugangsdaten'], ['admin.settings', 'Einstellungen'], ['admin.2fa', 'Zwei-Faktor'], ['admin.log', 'Log'],
     ] as [$tmRoute, $tmLabel])
         @php

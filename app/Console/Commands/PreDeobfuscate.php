@@ -27,7 +27,7 @@ class PreDeobfuscate extends Command
             ->orderByDesc('id')->limit((int) $this->option('limit'))->get();
         $found = 0;
         foreach ($rels as $rel) {
-            $m = PreMatcher::measure(['real_size' => $rel->real_size, 'real_files' => $rel->real_files, 'files' => $rel->files]);
+            $m = PreMatcher::measure(['real_size' => $rel->real_size, 'real_files' => $rel->real_files, 'real_exact' => $rel->real_exact, 'files' => $rel->files]);
             if ($m) {
                 $tol = PreMatcher::tolerance($m['size'], $m['exact']);
                 $posted = $rel->posted_at ?? $rel->created_at;

@@ -13,6 +13,12 @@ class Manticore
     /** @var \PDO|object|null */
     private $pdo;
 
+    /** true = Verbindung wurde von außen gesetzt (Tests); dann nie selbst neu verbinden. */
+    private bool $fixedConnection = false;
+
+    /** @var callable|null Baut eine Verbindung; nur in Tests gesetzt. */
+    private $factory = null;
+
     public function __construct(
         private string $table = 'releases_idx',
         private int $maxResults = 10000,
@@ -22,7 +28,16 @@ class Manticore
         if (!preg_match('/^[a-z_][a-z0-9_]*$/i', $this->table)) {
             throw new \InvalidArgumentException('Ungültiger Tabellenname für Manticore.');
         }
-        $this->pdo = $pdo;
+        if (is_callable($pdo)) {
+            // Fabrik: wird bei jedem Verbindungsaufbau erneut gerufen (für Tests des Neuverbindens)
+            $this->factory = $pdo;
+            $this->pdo = null;
+        } else {
+            $this->pdo = $pdo;
+            // Feste Verbindung von außen (bestehende Tests): die darf nie verworfen werden,
+            // sie liesse sich nicht wieder aufbauen.
+            $this->fixedConnection = $pdo !== null;
+        }
     }
 
     public static function fromConfig(): self
@@ -48,7 +63,12 @@ class Manticore
     public static function matchExpression(?string $q): ?string
     {
         // Wie Manticore standardmäßig indexiert: nur Buchstaben und Ziffern bilden Wörter, alles andere trennt
-        $words = preg_split('/[^\p{L}\p{N}]+/u', (string) $q, -1, PREG_SPLIT_NO_EMPTY);
+        $q = (string) $q;
+        if (!mb_check_encoding($q, 'UTF-8')) {
+            $q = mb_convert_encoding($q, 'UTF-8', 'UTF-8');   // ungültige Bytes verwerfen
+        }
+        // ?: [] weil preg_split mit /u bei kaputten Bytes false liefert - das gab einen TypeError
+        $words = preg_split('/[^\p{L}\p{N}]+/u', $q, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $parts = [];
         foreach (array_slice($words, 0, 16) as $w) {
             $w = self::escape(mb_substr($w, 0, 64)); // Sicherheitsnetz, sollte hier nichts mehr finden
@@ -124,7 +144,12 @@ class Manticore
         $total = count($ids) + $offset;
         foreach ($this->run('SHOW META') as $m) {
             if (($m['Variable_name'] ?? null) === 'total_found') {
-                $total = (int) $m['Value'];
+                // 0 bedeutet: SHOW META lief auf einer neuen Verbindung (die alte war weggebrochen)
+                // und weiss nichts von der Abfrage. Dann die Ersatzzahl behalten - sonst zeigte
+                // die Seite Zeilen und daneben "0 Treffer".
+                if ((int) $m['Value'] > 0) {
+                    $total = (int) $m['Value'];
+                }
             }
         }
         return ['ids' => $ids, 'total' => min($total, $this->maxResults)];
@@ -132,6 +157,10 @@ class Manticore
 
     private function connection()
     {
+        if ($this->pdo === null && $this->factory !== null) {
+            $this->pdo = ($this->factory)();
+            return $this->pdo;
+        }
         if ($this->pdo === null) {
             $this->pdo = new \PDO(
                 sprintf('mysql:host=%s;port=%d', $this->dsn['host'] ?? '127.0.0.1', $this->dsn['port'] ?? 9306),
@@ -148,15 +177,50 @@ class Manticore
         return $this->pdo;
     }
 
+    /**
+     * Manticore schließt untätige Verbindungen von selbst. Ein lang laufender Prozess (Crawler, Helfer)
+     * hält die PDO-Verbindung aber für seine ganze Laufzeit; der nächste Befehl scheitert dann mit
+     * "MySQL server has gone away". Ohne das Verwerfen hier bliebe $this->pdo gesetzt und JEDER weitere
+     * Befehl dieses Prozesses würde scheitern - der Index liefe dauerhaft hinterher.
+     */
+    private function isLostConnection(\Throwable $e): bool
+    {
+        $m = $e->getMessage();
+        foreach (['gone away', 'Lost connection', 'Error while sending', 'broken pipe', 'not connected', 'Connection refused', 'Connection reset'] as $needle) {
+            if (stripos($m, $needle) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Führt $fn aus; bei abgerissener Verbindung einmal neu verbinden und wiederholen. */
+    private function withReconnect(callable $fn)
+    {
+        try {
+            return $fn();
+        } catch (\Throwable $e) {
+            if (!$this->isLostConnection($e) || $this->fixedConnection) {
+                throw $e;
+            }
+            $this->pdo = null;   // tote Verbindung verwerfen, connection() baut eine neue
+            return $fn();
+        }
+    }
+
     private function exec(string $sql): void
     {
-        $this->connection()->exec($sql);
+        $this->withReconnect(function () use ($sql): void {
+            $this->connection()->exec($sql);
+        });
     }
 
     private function run(string $sql, array $params = []): array
     {
-        $st = $this->connection()->prepare($sql);
-        $st->execute($params);
-        return $st->columnCount() > 0 ? $st->fetchAll(\PDO::FETCH_ASSOC) : [];
+        return $this->withReconnect(function () use ($sql, $params): array {
+            $st = $this->connection()->prepare($sql);
+            $st->execute($params);
+            return $st->columnCount() > 0 ? $st->fetchAll(\PDO::FETCH_ASSOC) : [];
+        });
     }
 }

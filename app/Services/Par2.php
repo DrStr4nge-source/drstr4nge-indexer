@@ -31,13 +31,20 @@ class Par2
                 $body = substr($bin, $pos + 64, $len - 64);
                 $size = unpack('P', substr($body, 48, 8))[1];
                 $name = rtrim(substr($body, 56), "\0");
-                if ($name !== '') {
-                    $found[] = ['name' => $name, 'length' => (int) $size];
+                // Über die Datei-Kennung (die ersten 16 Byte) entdoppeln: Die PAR2-Festlegung sieht vor,
+                // dass dieses Paket mehrfach in der Datei liegt, damit es aus jedem Teil wiederherstellbar
+                // ist. Ohne das zählen real_files und real_size doppelt, und der PreDB-Abgleich mit seiner
+                // Toleranz von 0,5 Prozent findet nie einen Treffer.
+                // Kennung UND Name als Schlüssel: Eine echte Wiederholung hat beides gleich,
+                // und bei kaputten Kennungen bleiben verschiedene Dateien trotzdem getrennt.
+                $id = substr($body, 0, 16) . "\0" . $name;
+                if ($name !== '' && !isset($found[$id])) {
+                    $found[$id] = ['name' => $name, 'length' => (int) $size];
                 }
             }
             $pos += $len;
         }
-        return $found;
+        return array_values($found);
     }
 
     /** Release-Name = Name der größten Nutzdatei ohne Endung und .partNN. */

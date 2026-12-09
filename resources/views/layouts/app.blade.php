@@ -11,10 +11,16 @@
     @endif
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet">
+    @if (\App\Support\Brand::theme() === 'ragnarok')
+        <link href="https://fonts.bunny.net/css?family=cinzel:500,700&display=swap" rel="stylesheet">
+    @endif
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @include('layouts.theme')
 </head>
-<body class="tm-body">
+<body class="tm-body {{ \App\Support\Brand::bodyClass() }}">
+    @if ($tmBanner = \App\Support\Brand::bannerUrl())
+        <div class="tm-banner"><img src="{{ $tmBanner }}" alt="{{ \App\Support\Brand::name() }}"></div>
+    @endif
     @include('layouts.navigation')
 
     <main class="tm-main">

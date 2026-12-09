@@ -22,7 +22,7 @@
                         <tr>
                             <td>{{ $g->name }}</td>
                             <td class="num">{{ number_format($g->releases_count, 0, ',', '.') }}</td>
-                            <td class="num tm-hide-sm tm-muted">{{ number_format($g->last_article, 0, ',', '.') }}</td>
+                            <td class="num tm-hide-sm tm-muted">{{ number_format($g->last_article, 0, ',', '.') }}@if ($g->backfillOpen())<div class="tm-small" title="Ältere Artikel, die der Crawler noch nachholt (neueste zuerst)">noch {{ number_format($g->backfillOpen(), 0, ',', '.') }} nachzuholen</div>@endif</td>
                             <td>
                                 <form method="POST" action="{{ route('admin.groups.backfill', $g) }}" class="tm-form-row" style="gap:6px;flex-wrap:nowrap">@csrf
                                     <input class="tm-input" name="backfill_days" type="number" min="0" max="5000" value="{{ $g->backfill_days }}" placeholder="{{ $defaultDays ?: 'Std.' }}" style="width:84px;height:30px" title="Leer = allgemeiner Wert">

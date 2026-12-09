@@ -18,6 +18,8 @@
                                 @if ($r->release)
                                     <div class="tm-relname">{{ $r->release->name }}</div>
                                     <div class="tm-meta">{{ \App\Support\Format::bytes($r->release->size) }} · {{ $r->release->status }}
+                                        · <span class="tm-chip">{{ \App\Http\Controllers\Admin\ReportAdminController::kategorieName((int) $r->release->category_id) }}</span>
+                                        @if ($r->release->locked)<span class="tm-chip" title="Von Hand festgehalten: die automatische Einordnung ändert dieses Release nicht mehr.">festgehalten</span>@endif
                                         @if (($counts[$r->release_id] ?? 0) > 1)<span class="tm-chip bad">{{ $counts[$r->release_id] }}× gemeldet</span>@endif
                                     </div>
                                 @else
@@ -39,6 +41,25 @@
                                         <button name="action" value="reopen" class="tm-btn tm-btn-sm">Wieder öffnen</button>
                                     @endif
                                 </form>
+                                @if ($status === 'open' && $r->release)
+                                    {{-- Falsch einsortiert? In die richtige Sektion verschieben. Das Release wird dabei
+                                         festgehalten, sonst ordnet die automatische Erkennung es wieder zurück. --}}
+                                    <form method="POST" action="{{ route('admin.reports.act', $r) }}"
+                                          style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px">@csrf
+                                        <input type="hidden" name="action" value="move">
+                                        <select name="category_id" class="tm-select" style="width:auto;max-width:200px" aria-label="Zielkategorie">
+                                            @foreach ($kategorien as $haupt => $liste)
+                                                <optgroup label="{{ $haupt }}">
+                                                    @foreach ($liste as $id => $name)
+                                                        <option value="{{ $id }}" @selected((int) $r->release->category_id === (int) $id)>{{ $name }}</option>
+                                                    @endforeach
+                                                </optgroup>
+                                            @endforeach
+                                        </select>
+                                        <button class="tm-btn tm-btn-sm"
+                                                title="Verschiebt das Release und hält es fest: die automatische Einordnung ändert es danach nicht mehr.">Verschieben</button>
+                                    </form>
+                                @endif
                             </td>
                         </tr>
                     @empty

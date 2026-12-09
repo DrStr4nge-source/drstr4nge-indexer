@@ -5,13 +5,24 @@
             <div class="tm-eyebrow">Suche</div>
             <h1 class="tm-h1">
                 @if (request('q')) Ergebnisse für „{{ request('q') }}“
-                @elseif (request('cat')) {{ $parents[request('cat')] ?? $catName ?? 'Releases' }}
+                @elseif ($subs && $cat === $main) {{ $subs['name'] }}
+                @elseif ($subs) {{ $subs['name'] }} / {{ \App\Services\CategoryMenu::short($catName ?? '') }}
+                @elseif ($cat) {{ $catName ?? 'Releases' }}
                 @else Alle Releases
                 @endif
             </h1>
         </div>
         <div class="tm-muted">{{ number_format($releases->total(), 0, ',', '.') }} Treffer</div>
     </x-slot>
+
+    @if ($subs)
+        <nav class="tm-tabs">
+            <a href="{{ route('browse', ['cat' => $main] + array_filter(['q' => request('q')])) }}" @class(['is-active' => $cat === $main])>Alle</a>
+            @foreach ($subs['subs'] as $sid => $sname)
+                <a href="{{ route('browse', ['cat' => $sid] + array_filter(['q' => request('q')])) }}" @class(['is-active' => $cat === $sid])>{{ $sname }}</a>
+            @endforeach
+        </nav>
+    @endif
 
     <section class="tm-panel">
         <form method="GET" class="tm-form-row" style="margin-bottom:16px">

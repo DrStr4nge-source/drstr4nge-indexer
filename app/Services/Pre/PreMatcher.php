@@ -18,7 +18,8 @@ class PreMatcher
     public static function measure(array $rel): ?array
     {
         if (!empty($rel['real_size']) && !empty($rel['real_files'])) {
-            return ['size' => (int) $rel['real_size'], 'files' => (int) $rel['real_files'], 'exact' => true];
+            // real_exact=false: Werte sind geschätzt (Post ohne Betreff-Information), dann die größere Toleranz
+            return ['size' => (int) $rel['real_size'], 'files' => (int) $rel['real_files'], 'exact' => (bool) ($rel['real_exact'] ?? true)];
         }
         // Ohne PAR2: nur wenn alle Dateinamen eine Endung haben (sonst sind PAR2-Teile nicht erkennbar)
         $size = 0;
@@ -30,16 +31,22 @@ class PreMatcher
             if (preg_match(self::DATA_SKIP, (string) $name)) {
                 continue;
             }
-            $size += array_sum(array_column((array) $f['segs'], 'bytes'));
+            $size += array_sum(array_column((array) ($f['segs'] ?? []), 'bytes'));
             $n++;
         }
         return $n > 0 ? ['size' => (int) round($size / self::YENC_OVERHEAD), 'files' => $n, 'exact' => false] : null;
     }
 
-    /** Toleranz in Bytes: genau (PAR2) 0,5 % bzw. mind. 6 MB (Rundung "4.37GB"), geschätzt 3 % */
+    /**
+     * Toleranz in Bytes: genau (PAR2) 0,5 % bzw. mind. 6 MB (Rundung "4.37GB"), geschätzt 3 %.
+     * Die Untergrenze von 6 MB darf die geschätzte Toleranz nie übersteigen, sonst ist der genaue
+     * Weg bei kleinen Releases lockerer als der geschätzte (bei 100 MB waren es 6 statt 3 MB) und
+     * ordnet falsche Titel zu.
+     */
     public static function tolerance(int $size, bool $exact): int
     {
-        return $exact ? max((int) ($size * 0.005), 6 * 1024 * 1024) : (int) ($size * 0.03);
+        $grob = (int) ($size * 0.03);
+        return $exact ? min(max((int) ($size * 0.005), 6 * 1024 * 1024), $grob) : $grob;
     }
 
     /**

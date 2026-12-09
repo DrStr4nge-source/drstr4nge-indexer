@@ -19,7 +19,99 @@
     --tm-bad: #f87171;
     --tm-radius: 12px;
     --tm-font: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --tm-breite: 100%;   /* Breite des Inhalts, siehe .tm-width-* */
 }
+/* Design "Ragnarök": Glut, Gold und Eis. Nur die Farben, der Aufbau bleibt gleich. */
+body.tm-theme-ragnarok {
+    --tm-bg: #0a0c11;
+    --tm-bg-2: #0e1219;
+    --tm-panel: #141a24;
+    --tm-panel-2: #1a222e;
+    --tm-line: rgba(217, 164, 65, .12);
+    --tm-line-2: rgba(217, 164, 65, .22);
+    --tm-text: #ece3d4;
+    --tm-muted: #9aa3b2;
+    --tm-accent: #e2552b;
+    --tm-accent-2: #f0a070;
+    --tm-accent-ink: #130803;
+    --tm-warn: #d9a441;
+}
+body.tm-theme-ragnarok .tm-nav { border-bottom-color: rgba(217, 164, 65, .22); }
+body.tm-theme-ragnarok .tm-pill.is-vip { background: #d9a441; border-color: #d9a441; color: #130803; }
+body.tm-theme-ragnarok h1, body.tm-theme-ragnarok h2, body.tm-theme-ragnarok h3,
+body.tm-theme-ragnarok .tm-h1, body.tm-theme-ragnarok .tm-h2, body.tm-theme-ragnarok .tm-logo-text {
+    font-family: Cinzel, Georgia, serif; letter-spacing: .015em;
+}
+body.tm-theme-ragnarok .tm-stat b { font-family: Cinzel, Georgia, serif; }
+
+/* Kopfbereich der Startseite */
+.tm-hero { padding: 26px 24px 24px; border: 1px solid var(--tm-line); border-radius: var(--tm-radius); background: var(--tm-panel); }
+.tm-hero .tm-h1 { font-size: clamp(24px, 3vw, 34px); }
+.tm-input-lg { height: 52px; font-size: 16px; }
+.tm-btn-lg { height: 52px; padding: 0 28px; font-size: 15px; }
+body.tm-theme-ragnarok .tm-hero { background: linear-gradient(180deg, rgba(226,85,43,.10), transparent 70%), var(--tm-panel); border-color: rgba(217,164,65,.22); }
+
+/* Kennzahlen auf der Startseite */
+.tm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .tm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tm-stat { padding: 16px 18px; border: 1px solid var(--tm-line); border-top: 2px solid var(--tm-accent); border-radius: var(--tm-radius); background: var(--tm-panel); }
+.tm-stat span { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--tm-muted); }
+.tm-stat b { display: block; margin-top: 6px; font-size: 26px; font-weight: 700; }
+.tm-stat.ice { border-top-color: #5fb8c9; }
+.tm-stat.gold { border-top-color: var(--tm-warn); }
+
+body.tm-theme-ragnarok { background-image: radial-gradient(900px 420px at 50% -120px, rgba(226,85,43,.16), transparent 70%); background-attachment: fixed; }
+body.tm-theme-ragnarok .tm-panel { border-color: rgba(217,164,65,.18); box-shadow: 0 1px 0 rgba(217,164,65,.08) inset; }
+body.tm-theme-ragnarok .tm-panel-head { border-bottom: 1px solid rgba(217,164,65,.16); padding-bottom: 12px; }
+body.tm-theme-ragnarok .tm-h2::after {
+    content: "ᚠ ᚢ ᚦ ᚨ ᚱ ᚲ"; display: block; margin-top: 6px;
+    font-family: Georgia, serif; font-size: 11px; letter-spacing: .5em; color: rgba(217,164,65,.45);
+}
+body.tm-theme-ragnarok .tm-rel:hover { background: rgba(226,85,43,.07); }
+body.tm-theme-ragnarok .tm-stat { background: linear-gradient(180deg, rgba(226,85,43,.07), transparent 60%), var(--tm-panel); }
+
+/* Banner über dem Menü */
+.tm-banner { position: relative; overflow: hidden; background: #0a0c11; }
+.tm-banner img { width: 100%; height: clamp(130px, 19vw, 300px); object-fit: cover; object-position: center 38%; }
+.tm-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,12,17,0) 62%, rgba(10,12,17,.65) 88%, var(--tm-bg) 100%); }
+
+/* Releases als Karten */
+.tm-rel-list { display: flex; flex-direction: column; }
+.tm-rel { display: flex; gap: 14px; align-items: center; padding: 12px 4px; border-top: 1px solid var(--tm-line); }
+.tm-rel:first-child { border-top: 0; }
+.tm-rel:hover { background: var(--tm-bg-2); }
+.tm-rel-cover { flex: 0 0 46px; }
+.tm-rel-cover img { width: 46px; height: 69px; object-fit: cover; border-radius: 8px; border: 1px solid var(--tm-line-2); }
+.tm-rel-nocover {
+    width: 46px; height: 69px; border-radius: 8px; border: 1px dashed var(--tm-line-2); background: var(--tm-bg-2);
+    display: grid; place-items: center; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--tm-dim); text-align: center; padding: 2px;
+}
+.tm-rel-main { flex: 999 1 320px; min-width: 0; }
+.tm-rel-main .tm-relname { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; word-break: break-word; }
+.tm-rel-facts { flex: 0 0 150px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-align: right; }
+.tm-rel-facts b { font-size: 14px; }
+.tm-rel-actions { flex: 0 0 auto; display: flex; gap: 8px; align-items: center; position: relative; }
+@media (max-width: 760px) {
+    .tm-rel { flex-wrap: wrap; }
+    .tm-rel-facts { flex: 1 1 auto; flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; text-align: left; }
+}
+
+/* Schilder am Release-Namen (Sprache, Auflösung, Quelle ...) */
+.tm-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.tm-tag { font-size: 11px; font-weight: 600; line-height: 1.7; padding: 0 7px; border-radius: 999px; white-space: nowrap; background: rgba(255,255,255,.08); color: var(--tm-text); }
+.tm-tag.lang { background: #1e6e45; color: #e8f7ee; }
+.tm-tag.audio { background: #334155; color: #e7ecf5; }
+.tm-tag.res { background: #2b4fb8; color: #eaf0ff; }
+.tm-tag.src { background: #0f6e66; color: #e6fbf8; }
+.tm-tag.hdr { background: #a35a12; color: #fff1e0; }
+.tm-tag.codec { background: #5b3aa6; color: #f0eaff; }
+.tm-tag.info { background: rgba(255,255,255,.12); color: var(--tm-text); }
+.tm-tag.ep { background: #0b5e86; color: #e4f4fd; }
+
+/* Breite des Inhalts: ganze Seite oder mittig begrenzt (Admin-Vorgabe, je Nutzer änderbar) */
+body.tm-width-voll { --tm-breite: 100%; }
+body.tm-width-mittig { --tm-breite: 1680px; }
+
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
 body.tm-body { background: var(--tm-bg); color: var(--tm-text); font-family: var(--tm-font); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
@@ -32,7 +124,7 @@ body.tm-body { background: var(--tm-bg); color: var(--tm-text); font-family: var
 .tm-link:hover { color: var(--tm-accent-2) !important; text-decoration: underline; }
 .tm-muted { color: var(--tm-muted); }
 .tm-small { font-size: 13px; }
-.tm-container { max-width: 1680px; margin: 0 auto; padding: 0 24px; }
+.tm-container { width: 100%; max-width: var(--tm-breite, 100%); margin: 0 auto; padding: 0 clamp(16px, 2vw, 40px); }
 .tm-main { padding: 24px 0 48px; }
 .tm-stack > * + * { margin-top: 20px; }
 .tm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -48,7 +140,7 @@ body.tm-body { background: var(--tm-bg); color: var(--tm-text); font-family: var
 .tm-navlinks a:hover { color: var(--tm-text); background: var(--tm-line); }
 .tm-navlinks a.is-active { color: var(--tm-text); }
 .tm-navlinks a.is-active::after { content: ""; display: block; height: 2px; margin-top: 3px; border-radius: 2px; background: var(--tm-accent); }
-.tm-search { flex: 1; display: flex; align-items: stretch; min-width: 0; max-width: 980px; height: 38px; background: var(--tm-bg); border: 1px solid var(--tm-line-2); border-radius: 10px; overflow: hidden; }
+.tm-search { flex: 1; display: flex; align-items: stretch; min-width: 0; max-width: 1400px; height: 38px; background: var(--tm-bg); border: 1px solid var(--tm-line-2); border-radius: 10px; overflow: hidden; }
 .tm-search:focus-within { border-color: var(--tm-accent); box-shadow: 0 0 0 3px rgba(245, 158, 11, .15); }
 .tm-search select { appearance: none; background: var(--tm-panel); color: var(--tm-text); border: 0; border-right: 1px solid var(--tm-line-2); padding: 0 28px 0 12px; font: inherit; font-size: 13.5px; cursor: pointer;
     background-image: linear-gradient(45deg, transparent 50%, var(--tm-muted) 50%), linear-gradient(135deg, var(--tm-muted) 50%, transparent 50%);
@@ -74,6 +166,21 @@ details.tm-menu[open] .tm-avatar, .tm-avatar:hover { border-color: var(--tm-acce
 .tm-dropdown .tm-dd-head { padding: 8px 10px 10px; border-bottom: 1px solid var(--tm-line); margin-bottom: 6px; }
 .tm-dropdown a, .tm-dropdown button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; color: var(--tm-text); background: none; border: 0; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .tm-dropdown a:hover, .tm-dropdown button:hover { background: var(--tm-line); }
+.tm-navmenu > summary { display: inline-flex; align-items: center; gap: 5px; padding: 7px 11px; border-radius: 8px; color: var(--tm-muted); font-size: 14.5px; white-space: nowrap; }
+.tm-navmenu > summary:hover { color: var(--tm-text); background: var(--tm-line); }
+.tm-navmenu > summary.is-active { color: var(--tm-text); }
+.tm-navmenu[open] > summary { color: var(--tm-text); background: var(--tm-line); }
+.tm-navmenu .tm-dropdown { left: 0; right: auto; min-width: 190px; }
+.tm-dropdown a.is-active { color: var(--tm-accent); font-weight: 600; }
+.tm-dropdown a.tm-dd-main { font-weight: 600; margin-top: 4px; border-top: 1px solid var(--tm-line); border-radius: 0 0 8px 8px; }
+.tm-dropdown a.tm-dd-main:first-child { margin-top: 0; border-top: 0; }
+.tm-navmenu .tm-dropdown { max-height: 70vh; overflow: auto; }
+.tm-dropdown a.tm-sub { padding-left: 26px; color: var(--tm-muted); font-size: 13.5px; }
+/* Reiter der Unterkategorien über der Release-Liste */
+.tm-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tm-tabs a { padding: 6px 13px; border-radius: 999px; border: 1px solid var(--tm-line-2); color: var(--tm-muted); font-size: 13.5px; white-space: nowrap; }
+.tm-tabs a:hover { color: var(--tm-text); border-color: var(--tm-accent); }
+.tm-tabs a.is-active { background: var(--tm-accent); border-color: var(--tm-accent); color: var(--tm-accent-ink); font-weight: 600; }
 .tm-burger { display: none; }
 .tm-burger > summary { width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center; border: 1px solid var(--tm-line-2); }
 .tm-burger .tm-dropdown { left: 0; right: auto; }

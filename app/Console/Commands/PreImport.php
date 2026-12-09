@@ -8,7 +8,8 @@ use Illuminate\Support\Facades\Http;
 
 /**
  * PreDB-Dumps einspielen: eine Datei (.csv/.csv.gz), ein Ordner mit Dumps, eine URL
- * oder mit --nzedb alle Tages-Dumps von github.com/nZEDb/nZEDbPre_Dumps (2014 bis Juni 2024).
+ * oder mit --nzedb alle Tages-Dumps von github.com/nZEDb/nZEDbPre_Dumps (2014 bis Juni 2024),
+ * mit --skwirll den Monats-Dump von skwirll.com (SQL, über 13 Mio Pres).
  * Vorhandene Einträge bleiben unverändert, neue kommen dazu. Danach werden Releases verknüpft.
  */
 class PreImport extends Command
@@ -16,9 +17,10 @@ class PreImport extends Command
     protected $signature = 'indexer:pre-import
         {quelle? : Datei, Ordner oder URL}
         {--nzedb : alle Dumps von GitHub (nZEDbPre_Dumps) laden}
+        {--skwirll : aktuellen Monats-Dump von skwirll.com laden (über 13 Mio Pres)}
         {--since= : nur Pres ab diesem Datum, z.B. 2022-01-01}
         {--no-match : danach keine Releases verknüpfen}';
-    protected $description = 'PreDB-Dumps importieren (nZEDb-Format oder CSV)';
+    protected $description = 'PreDB-Dumps importieren (nZEDb-Format, CSV oder SQL-Dump)';
 
     private const REPO = 'nZEDb/nZEDbPre_Dumps';
     private int $new = 0;
@@ -32,10 +34,12 @@ class PreImport extends Command
             return self::FAILURE;
         }
         $src = $this->argument('quelle');
-        if ($this->option('nzedb')) {
+        if ($this->option('skwirll')) {
+            $ok = $this->importUrl('https://skwirll.com/api/dump', $since);
+        } elseif ($this->option('nzedb')) {
             $ok = $this->fromGithub($since);
         } elseif ($src && is_dir($src)) {
-            $files = glob(rtrim($src, '/') . '/{,*/}*_predb_dump.csv*', GLOB_BRACE) ?: glob(rtrim($src, '/') . '/*.{csv,gz}', GLOB_BRACE);
+            $files = glob(rtrim($src, '/') . '/{,*/}*_predb_dump.csv*', GLOB_BRACE) ?: glob(rtrim($src, '/') . '/*.{csv,gz,sql}', GLOB_BRACE);
             sort($files);
             foreach ($files as $f) {
                 if ($since && preg_match('/(\d{9,})_predb_dump/', $f, $m) && (int) $m[1] < $since) continue;
@@ -47,7 +51,7 @@ class PreImport extends Command
         } elseif ($src && preg_match('#^https?://#', $src)) {
             $ok = $this->importUrl($src, $since);
         } else {
-            $this->error('Quelle angeben (Datei, Ordner, URL) oder --nzedb.');
+            $this->error('Quelle angeben (Datei, Ordner, URL), --nzedb oder --skwirll.');
             return self::FAILURE;
         }
         $this->info(sprintf('Fertig: %s Einträge gelesen, %s neu in der PreDB.', number_format($this->seen, 0, ',', '.'), number_format($this->new, 0, ',', '.')));

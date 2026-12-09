@@ -7,6 +7,36 @@ class Classifier
     private const EXEC = ['exe', 'scr', 'bat', 'com', 'cmd', 'vbs', 'vbe', 'js', 'jse', 'wsf', 'lnk', 'msi', 'pif', 'hta', 'jar'];
     private const SKIP = ['par2', 'nfo', 'sfv', 'nzb', 'txt', 'jpg', 'jpeg', 'png', 'url', 'srr', 'srs'];
 
+    /**
+     * Mindestgröße in Bytes für eine Kategorie. Reihenfolge: Admin-Wert der Kategorie, Admin-Wert der Hauptkategorie,
+     * Standard aus der .env (min_size_mb, nur Hauptkategorien). Nie kleiner als die allgemeine Grenze (INDEXER_MIN_SIZE).
+     * Admin-Wert 0 = keine eigene Grenze.
+     */
+    public static function minSizeFor(int $categoryId, int $global, array $byCategoryMb, array $overridesMb = []): int
+    {
+        $main = intdiv(max(0, $categoryId), 1000) * 1000;
+        $mb = $overridesMb[$categoryId] ?? $overridesMb[$main] ?? $byCategoryMb[$main] ?? 0;
+        return max($global, (int) $mb > 0 ? (int) $mb * 1048576 : 0);
+    }
+
+    /** Admin-Werte (Admin > Mindestgrößen): Kategorie => MB */
+    public static function overrides(): array
+    {
+        $raw = json_decode((string) \App\Models\Setting::get('min_size_mb', ''), true);
+        $out = [];
+        foreach (is_array($raw) ? $raw : [] as $cat => $mb) {
+            if (is_numeric($cat) && is_numeric($mb) && (int) $mb >= 0) {
+                $out[(int) $cat] = (int) $mb;
+            }
+        }
+        return $out;
+    }
+
+    public static function minSize(int $categoryId): int
+    {
+        return self::minSizeFor($categoryId, (int) config('indexer.min_size'), (array) config('indexer.min_size_mb'), self::overrides());
+    }
+
     public static function status(
         string $name,
         array $files,

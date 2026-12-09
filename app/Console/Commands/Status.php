@@ -33,10 +33,17 @@ class Status extends Command
         }
 
         $this->newLine();
+        // Posts ohne Betreff-Information werden eingesammelt, aber die Einstellung wirft sie gleich wieder weg
+        if (config('indexer.blind_posts') && \App\Models\Setting::get('skip_obfuscated') === '1') {
+            $this->warn('Achtung: INDEXER_BLIND_POSTS ist an, aber im Admin steht "verschleierte Releases nicht speichern".');
+            $this->warn('Solange das so ist, werden Posts ohne Betreff-Information sofort wieder verworfen.');
+            $this->line('');
+        }
         $this->line('<options=bold>Newsgroups</>');
-        $this->table(['Gruppe', 'Aktiv', 'Bis Artikel', 'Zuletzt gelesen', 'Releases'], $groups->map(fn ($g) => [
+        $this->table(['Gruppe', 'Aktiv', 'Bis Artikel', 'Nachholen offen', 'Zuletzt gelesen', 'Releases'], $groups->map(fn ($g) => [
             $g->name, $g->active ? 'ja' : 'nein',
             $g->last_article ? number_format($g->last_article, 0, ',', '.') : '0 (wird neu gelesen)',
+            ($o = $g->backfillOpen()) ? number_format($o, 0, ',', '.') : '–',
             $g->updated_at ? Format::ago($g->updated_at) : '–',
             number_format(Release::where('newsgroup_id', $g->id)->count(), 0, ',', '.'),
         ])->all());

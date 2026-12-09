@@ -30,7 +30,13 @@ class BrowseController extends Controller
             'subs' => collect(config('indexer.categories'))->filter(fn ($c) => $c[1] === $id)->map(fn ($c) => $c[0])->all(),
         ]);
         $catName = $request->query('cat') ? \App\Services\Categories::name((int) $request->query('cat')) : null;
-        return view('browse', compact('releases', 'parents', 'tree', 'catName'));
+        // Reiter der Unterkategorien zur gerade gewählten Hauptkategorie (Filme: SD, HD, UHD ...)
+        $cat = (int) $request->query('cat');
+        $main = \App\Services\CategoryMenu::mainOf($cat ?: null);
+        $menu = \App\Services\CategoryMenu::tree();
+        $subs = $main ? ($menu[$main] ?? null) : null;
+
+        return view('browse', compact('releases', 'parents', 'tree', 'catName', 'cat', 'main', 'subs'));
     }
 
     public function download(Request $request, string $guid)

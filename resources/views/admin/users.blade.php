@@ -30,6 +30,10 @@
                                     </select>
                                     <button class="tm-btn tm-btn-sm">OK</button>
                                 </form>
+                                <form method="POST" action="{{ route('admin.users.destroy', $u) }}" style="margin-top:6px"
+                                      onsubmit="return confirm('Konto {{ $u->email }} endgültig löschen? Downloads, Merkliste, Meldungen und Zahlungen dieses Kontos gehen mit.')">@csrf @method('DELETE')
+                                    <button class="tm-btn tm-btn-sm tm-btn-danger" @disabled($u->id === auth()->id())>Konto löschen</button>
+                                </form>
                             </td>
                         </tr>
                     @endforeach

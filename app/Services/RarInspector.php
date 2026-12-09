@@ -24,12 +24,18 @@ class RarInspector
             return null;
         }
         $flags = unpack('v', substr($b, 10, 2))[1];
+        $size = unpack('v', substr($b, 12, 2))[1];
+        $next = 7 + $size;
+        // Der Hauptkopf ist laut Format mindestens 13 Byte lang. Erst prüfen, dann das
+        // Verschlüsselungs-Bit glauben: sonst reicht ein zufälliges Bit in einem kaputten
+        // Artikel, und das Release wird als passwortgeschützt abgeräumt.
+        if ($size < 13 || strlen($b) < $next + 7) {
+            return null;
+        }
         if ($flags & 0x0080) {
             return true; // Header verschlüsselt
         }
-        $size = unpack('v', substr($b, 12, 2))[1];
-        $next = 7 + $size;
-        if (strlen($b) < $next + 7 || ord($b[$next + 2]) !== 0x74) {
+        if (ord($b[$next + 2]) !== 0x74) {
             return null;
         }
         $fflags = unpack('v', substr($b, $next + 3, 2))[1];
@@ -39,8 +45,10 @@ class RarInspector
     private static function vint(string $b, int &$pos): ?int
     {
         $v = 0;
-        for ($shift = 0; $shift < 63; $shift += 7) {
-            if ($pos >= strlen($b)) {
+        // Höchstens acht Siebenerblöcke: bei 63 konnte der letzte Block das Vorzeichenbit kippen,
+        // dann wurde mit einer negativen Position weitergelesen ("Uninitialized string offset -…").
+        for ($shift = 0; $shift < 56; $shift += 7) {
+            if ($pos < 0 || $pos >= strlen($b)) {
                 return null;
             }
             $byte = ord($b[$pos++]);
@@ -58,8 +66,8 @@ class RarInspector
         for ($i = 0; $i < 4; $i++) {
             $pos += 4; // CRC32
             $hsize = self::vint($b, $pos);
-            if ($hsize === null) {
-                return null;
+            if ($hsize === null || $hsize <= 0 || $pos + $hsize > strlen($b)) {
+                return null;        // Kopfgröße unplausibel: Müll hinter der Signatur, kein RAR5
             }
             $end = $pos + $hsize;
             $type = self::vint($b, $pos);
@@ -72,10 +80,10 @@ class RarInspector
             }
             $extra = ($flags & 0x01) ? (self::vint($b, $pos) ?? 0) : 0;
             $data = ($flags & 0x02) ? (self::vint($b, $pos) ?? 0) : 0;
+            if ($extra > $hsize || $pos > $end) {
+                return null;        // Zusatzbereich größer als der Kopf selbst: ebenfalls Müll
+            }
             if ($type === 2) { // Datei-Header: Extra-Bereich nach Verschlüsselungs-Record absuchen
-                if ($end > strlen($b)) {
-                    return null;
-                }
                 $p = $end - $extra;
                 while ($extra > 0 && $p < $end) {
                     $rsize = self::vint($b, $p);

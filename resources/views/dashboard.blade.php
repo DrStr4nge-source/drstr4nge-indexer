@@ -1,4 +1,25 @@
 <x-app-layout>
+    <section class="tm-hero">
+        <h1 class="tm-h1" style="margin-bottom:4px">{{ \App\Support\Brand::name() }}</h1>
+        <p class="tm-muted" style="margin-bottom:16px">Durchsuche {{ number_format($zahlen['gesamt'], 0, ',', '.') }} Releases aus {{ $zahlen['gruppen'] }} Gruppen.</p>
+        <form method="GET" action="{{ route('browse') }}" class="tm-form-row" style="margin-bottom:16px">
+            <input class="tm-input tm-input-lg" type="search" name="q" placeholder="Film, Serie, Gruppe oder Release-Name" aria-label="Suche">
+            <select class="tm-select" name="cat" aria-label="Kategorie" style="max-width:220px">
+                <option value="">Alle Kategorien</option>
+                @foreach (\App\Services\CategoryMenu::tree() as $tmId => $tmNode)
+                    <option value="{{ $tmId }}">{{ $tmNode['name'] }}</option>
+                @endforeach
+            </select>
+            <button class="tm-btn tm-btn-primary tm-btn-lg">Suchen</button>
+        </form>
+        <div class="tm-stats">
+            <div class="tm-stat"><span>Releases</span><b>{{ number_format($zahlen['gesamt'], 0, ',', '.') }}</b></div>
+            <div class="tm-stat ice"><span>Heute neu</span><b>{{ number_format($zahlen['heute'], 0, ',', '.') }}</b></div>
+            <div class="tm-stat gold"><span>Gruppen</span><b>{{ number_format($zahlen['gruppen'], 0, ',', '.') }}</b></div>
+            <div class="tm-stat"><span>Zuletzt gefunden</span><b style="font-size:17px">{{ $zahlen['letzte'] ? \App\Support\Format::ago(\Illuminate\Support\Carbon::parse($zahlen['letzte'])) : '—' }}</b></div>
+        </div>
+    </section>
+
     @unless ($user->isVip())
         <div class="tm-alert info">
             <span>Heute {{ $user->grabsToday() }} von {{ config('indexer.free_grabs_per_day') }} kostenlosen Downloads genutzt. Mit VIP gibt es kein Limit.</span>

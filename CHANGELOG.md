@@ -2,6 +2,344 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.36.1] – 2026-12-09
+
+Nachtrag zu 1.36.0: der Befehl, der die alten kaputten Namen in der Datenbank reparieren kann.
+
+- **Neu: `php artisan indexer:repair-names`.** Setzt die vor 1.36.0 am Bindestrich zerlegten Namen wieder zusammen (`Show.S01E01.720p.WEB - DL.x264 - TEAM` wird `Show.S01E01.720p.WEB-DL.x264-TEAM`). Die Betreffzeile wird nicht gespeichert, der Schaden ist aber umkehrbar: `" - "` wird wieder `-`.
+  - Angefasst wird nur, was danach wie ein Szenename aussieht: keine Leerzeichen mehr übrig, Punkte drin, mindestens zehn Zeichen. Ein Name wie `Artist - Album` oder `Die Sendung - Folge 3 - 1080p` bleibt unberührt.
+  - `--nur-mit-pre` verlangt zusätzlich, dass der reparierte Name wirklich in der PreDB steht. Das ist der sicherste Weg, findet aber nur, was die PreDB kennt.
+  - `--dry-run` ändert nichts und zeigt nur, was passieren würde (mit Beispielen).
+  - Der Schlüssel (`guid`) wird mitgezogen, wo er sich aus dem Namen ergibt – sonst hätte der Crawler beim nächsten Teil desselben Releases ein zweites Release angelegt. Ob das der Fall ist, wird nachgerechnet: nur wenn sich der gespeicherte Schlüssel aus dem alten Namen ergibt, wird er neu gebildet. Verschleierte und Blind-Posts bleiben unangetastet.
+  - Gibt es das richtig benannte Release schon (nach dem Update angelegt), wird das alte übersprungen und gezählt, nicht gelöscht.
+  - Kategorie wird neu bestimmt, `pre_id` neu gesucht, Manticore fortgeschrieben, Cover und Filminfos neu angefordert. Vom Admin festgehaltene Releases (`locked`) bleiben aus.
+  - Abbruch (Strg+C, Update, Neustart) ist gefahrlos: der Stand wird gemerkt, der nächste Lauf macht dort weiter. `--von-vorne` setzt zurück.
+- `str_getcsv()` im PreDB-Einlesen bekommt Trennzeichen und Maskierung ausdrücklich mit: PHP 8.5 verwarnte, weil sich die Vorgabe ändert.
+- `CoverImage::toWebp()` prüft erst die Kopfdaten des Bildes. `@imagecreatefromstring()` verwarnte bei Müll trotzdem, weil `@` einen eigenen Fehlerbehandler (Laravel, PHPUnit) nicht aufhält.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.36.0] – 2026-12-09
+
+Ergebnis einer Fehlersuche über den ganzen Code. Der wichtigste Fund erklärt, warum von 226.502 Releases nur 86 einen Pre-Titel bekamen – und es sind zwei Ursachen, die sich gegenseitig verdeckt haben.
+
+**Release-Namen wurden zerlegt (Hauptfund)**
+
+- `SubjectParser::cleanPrefix()` hat an jedem Bindestrich geteilt und mit `" - "` wieder zusammengesetzt. Aus `Show.S01E01.720p.WEB-DL.x264-TEAM` wurde `Show.S01E01.720p.WEB - DL.x264 - TEAM`. Mit so einem Namen findet der PreDB-Abgleich nichts (Szenenamen haben keine Leerzeichen), die Suche findet weniger, und die Kategorie-Erkennung greift ins Leere. Jetzt wird nur noch an Trennern **mit** Leerzeichen geteilt; ein Bindestrich ohne Leerzeichen gehört zum Namen.
+- Trenner am Zeilenrand werden vorher abgeschnitten, sonst blieb aus `(7/8) - Description - "…"` ein `Description` übrig.
+
+**PAR2-Dateien wurden doppelt gezählt**
+
+- Die PAR2-Festlegung schreibt jedes FileDesc-Paket mehrfach in die Datei, damit es aus jedem Teil wiederherstellbar ist. `Par2::fileNames()` hat jede Wiederholung als eigene Datei gezählt: doppelte `real_files`, doppelte `real_size`. Der Pre-Abgleich arbeitet mit 0,5 % Toleranz – bei doppelten Werten liegt er immer daneben. Entdoppelt wird jetzt über Datei-Kennung **und** Name.
+- `PreMatcher::tolerance()` war verdreht: bei genauen PAR2-Werten war die Toleranz unter 1,2 GB **grösser** als bei geschätzten (6 MB Untergrenze gegen 3 %). Die Untergrenze gilt jetzt nur bis zur groben Toleranz.
+
+**Rückstand wurde stillschweigend weggeworfen**
+
+- Mit `INDEXER_BACKFILL_ROLLING=true` und `backfill_days = 0` (Standard) nahm `CrawlGroups` als Untergrenze "die neuesten 100.000 Artikel" – eine Anzahl, gemessen am ständig wachsenden Ende der Gruppe. Nach einem Tag Zuwachs war der gemerkte Rückstand aus `backfill_ranges` gelöscht und wurde nie gelesen (im Test: 4 Millionen Artikel). Das rollende Fenster greift jetzt nur, wenn auch Tage eingestellt sind.
+
+**Prüfung auf Passwort: Falschpositive**
+
+- `RarInspector` hat bei Müll hinter der RAR-Signatur (angefangener Artikel, falsches Segment) in 0,17 % (RAR4) bzw. 0,72 % (RAR5) der Fälle "verschlüsselt" gemeldet. Das setzt `status='passworded'`, und das Aufräumen löscht solche Releases nach einem Tag. Jetzt werden Kopfgrössen auf Plausibilität geprüft, bevor das Verschlüsselungs-Bit geglaubt wird: RAR4 0 %, RAR5 0,28 %.
+- Dieselbe Stelle hat bei kaputten Daten mit negativen Positionen gelesen (`Uninitialized string offset -2902384706693082215` im Log). Behoben.
+
+**Zähler und Index**
+
+- Die "Index-Bewegung" aus 1.35.1 schrieb pro Release in die `cache`-Tabelle – mitten in der Speicher-Transaktion, also unter Zeilensperre. Bei über einer Million Bewegungen am Tag trafen sich dort alle Crawler-Prozesse. Gezählt wird jetzt im Arbeitsspeicher des Prozesses und einmal am Ende geschrieben.
+- Manticore: `SHOW META` lief unter Umständen auf einer neu aufgebauten Verbindung und meldete dann 0 – die Seite zeigte Zeilen und daneben "0 Treffer". Eine 0 wird jetzt verworfen.
+- Manticore: Eine Suchanfrage mit kaputten UTF-8-Bytes liess `preg_split` `false` liefern und warf einen TypeError. Ungültige Bytes werden jetzt verworfen.
+
+**Einordnung und Schilder**
+
+- `xXx` (die Filme mit Vin Diesel) landete in der Erwachsenen-Kategorie. Genau diese Schreibweise ist jetzt ausgenommen.
+- Boxen und Tennis brauchen ein zweites Sport-Wort, damit `F1.Der.Film` ein Film bleibt. In der Liste fehlten `Fight Night`, `Undercard`, `Prelims`, `Main Event` und `Titelkampf`.
+- Die Anime-Erkennung hatte eine dritte, veraltete Kopie der Video-Merkmale (ohne 576p, AVC, XviD, `WEB - DL`). Sie nutzt jetzt dieselbe Konstante wie der Rest.
+- `Categorizer::VERSION` auf 7: `indexer:recategorize --if-changed` ordnet betroffene Releases von selbst neu ein.
+- Schilder: `WEB-DL` wurde zu `WEB` + `DL`, und `DL` ist das Sprach-Schild (Dual Language) – englische Releases trugen damit "DL". Ebenso `DTS-HD`. Beide werden jetzt vor dem Trennen zusammengehalten.
+- `TitleParser`: Tagesdatum mit Bindestrichen (`2024-03-17`) wurde als Film gelesen, Anime mit laufender Folgennummer (`E1100`) gar nicht. Beides erkannt; `Staffel 1`/`Season 1` liefert jetzt auch die Staffelnummer.
+
+**PreDB-Einlesen**
+
+- CSV-Dateien mit BOM (jedes Tabellenprogramm schreibt den) ergaben 0 Zeilen, weil die erste Spalte dann nicht `title` hiess.
+- SQL-Dumps mit `CREATE TABLE` in einer Zeile (Adminer, phpMyAdmin) und Dumps ganz ohne `CREATE TABLE` (`mysqldump --no-create-info`) ergaben 0 Zeilen. Die Spalten werden jetzt auch aus der Zeile selbst bzw. aus der `INSERT`-Zeile gelesen.
+- IRC: Ein `PING` mit vorangestelltem Servernamen (`:irc.server PING :abc`) wurde nicht beantwortet – der Server trennte nach dem Zeitlimit. Steuerzeichen (`\x01`, `\x07`) blieben in Titeln stehen und machten sie unzuordenbar. Beides behoben.
+
+**Sicherheit**
+
+- `Totp::verify()` hat einen leeren 2FA-Schlüssel akzeptiert: `unbase32('')` ergibt einen leeren HMAC-Schlüssel, und damit liess sich ein berechenbarer Code gegen ein Konto ohne eingerichtetes 2FA durchbringen. Leerer Schlüssel gilt jetzt nie.
+- NOWPayments-IPN: Die Signatur wird zuerst gegen den unveränderten Rumpf geprüft; die Ersatzwege sortieren Listen nicht mehr um (das zerstörte verschachtelte Listen) und probieren mehr JSON-Varianten. Gültige Meldungen wurden sonst abgelehnt.
+
+**update.sh**
+
+- `artisan` fehlte in der Sicherung, obwohl `zuruecksetzen.sh` genau darauf prüft: `sudo bash zuruecksetzen.sh --letzte` brach mit "Sicherung ist unvollständig" ab. Alte Sicherungen bleiben unvollständig – neue nicht.
+- Ein fehlgeschlagener Datenbank-Abzug lief als "OK" durch (`set -e` gilt in einem `||`-Zusammenhang nicht) und hinterliess eine leere `.gz`. Der Rückgabewert wird jetzt selbst geprüft, die leere Datei entfernt.
+- "Nur die letzten drei Sicherungen behalten" zählte den Verweis `letzte` mit und behielt nur zwei.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+**Bewusst nicht geändert** (im Bericht als Abwägung vermerkt): Aufbewahrung ohne `locked`-Filter, doppeltes Aufräumen um 04:00, API-Schlüssel in der URL, `1,024MB` als englische Tausendertrennung.
+
+## [1.35.2] – 2026-12-08
+
+- `php artisan test` brach mit einem Fatal Error ab: Die Hilfsklasse im Test aus 1.35.1 setzte `Illuminate\Contracts\Cache\Store` von Hand um und es fehlte `touch()`. Sie erbt jetzt von `Illuminate\Cache\ArrayStore` und überschreibt nur `increment()`. Damit fehlt auch nach einem Laravel-Update keine Methode mehr. Betrifft nur die Tests, nicht den Betrieb.
+
+## [1.35.1] – 2026-12-08
+
+Die Zeile "Index-Bewegung" aus 1.34.2 kam nie im Log an. In drei Wochen Betrieb: null Treffer.
+
+- Ursache: `ReleaseIndex::zaehleBewegung()` zählt mit `Cache::increment()` hoch, ohne den Schlüssel vorher anzulegen. Wie sich das verhält, hängt am Zwischenspeicher: Im Arbeitsspeicher und in Dateien wird ein fehlender Schlüssel angelegt, in der Datenbank – unserer Vorgabe – nicht. Dort gibt `increment()` nur `false` zurück und schreibt nichts. Die Zähler blieben also für immer leer, `bewegungsberichtUndReset()` lieferte `null`, und es wurde nie etwas geschrieben.
+- Warum es in den Tests durchlief: Tests laufen im Arbeitsspeicher. Dort funktioniert derselbe Code.
+- Behoben mit einer gemeinsamen Hilfsmethode `zaehle()`: erst `increment()`, und nur wenn das `false` liefert, einmal `add()` und noch einmal `increment()`. Der Normalfall kostet damit weiterhin eine Abfrage statt zwei – bei über einer Million Index-Bewegungen am Tag ist das der Unterschied.
+- Neuer Test: Ein nachgestellter Zwischenspeicher verhält sich beim Hochzählen wie die Datenbank (fehlender Schlüssel wird nicht angelegt). Damit fällt diese Lücke künftig im Test auf, nicht erst nach drei Wochen im Betrieb.
+- Dieselbe Stelle im `ReleaseBuilder` war schon richtig gebaut (`add` vor `increment`); sonst ist im Projekt keine weitere betroffen.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.35.0] – 2026-11-19
+
+Gemeldete Releases lassen sich jetzt in die richtige Sektion verschieben – und die Ursache der falschen Einordnung ist behoben.
+
+- **Falsch einsortierte Filme landeten in Audio/MP3.** Die Prüfung "ist das Musik?" sucht vorher nach einem Video-Merkmal. In dieser Liste fehlten Auflösungen ausser 720/1080/2160 (also z.B. `576p`), der Codec `AVC`, und `WEB - DL` mit Leerzeichen um den Bindestrich – `web-?dl` passte nur auf `WEB-DL`. Ein Release wie `Titel.2004.German.AAC.576p.WEB - DL.AVC - Gruppe` hatte damit kein erkanntes Video-Merkmal, und das `AAC` im Namen machte daraus Musik. Dieselbe Lücke steckte ein zweites Mal in der Qualitäts-Prüfung für Filme.
+- Beide Listen sind jetzt **eine** gemeinsame Konstante `Categorizer::VIDEO`, damit sie nicht wieder auseinanderlaufen. Ein blosses `WEB` steht bewusst nicht drin: Musik-Releases heissen oft `Artist-Album-WEB-2024-GRP`.
+- `Categorizer::VERSION` auf 6 erhöht. `indexer:recategorize --if-changed` läuft alle zehn Minuten und ordnet die betroffenen Releases damit von selbst neu ein – auch die bereits gemeldeten.
+- **Admin > Meldungen: Verschieben.** Jede offene Meldung hat jetzt ein Auswahlfeld mit allen Kategorien (nach Hauptkategorie gruppiert) und einen Knopf "Verschieben". Die Meldungen zu diesem Release werden dabei erledigt. In der Zeile stehen jetzt ausserdem die aktuelle Kategorie und, falls gesetzt, der Hinweis "festgehalten".
+- **Eine Korrektur hielt bisher nicht.** `ReleaseBuilder::classify()` hat `category_id` gesetzt, BEVOR die `locked`-Prüfung griff: beim nächsten eintreffenden Teil des Releases wurde die Admin-Entscheidung wieder überschrieben. Jetzt bleibt die Kategorie eines festgehaltenen Releases unangetastet – das gilt auch für `indexer:recategorize`, das dieselbe Methode nutzt.
+- Verschieben setzt `locked`. Das ist nötig, damit die Korrektur hält, bedeutet aber auch: das Aufräumen fasst dieses Release nicht mehr an und die Prüfung ändert seinen Status nicht mehr. Der Knopf weist darauf hin.
+- Neuer Test `tests/Feature/MeldungVerschiebenTest.php` (4 Tests): Verschieben, Ablehnen einer unbekannten Kategorie, Bestand der Korrektur bei neuen Teilen, und dass ohne `locked` weiter automatisch einsortiert wird.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag. Rückweg bleibt reiner Dateitausch.
+
+## [1.34.2] – 2026-11-19
+
+Nachvollziehbarkeit. Am 19.11. waren 3.151 Releases aus dem Suchindex verschwunden, und es liess sich nicht feststellen warum – die Antwort musste muehsam aus `updated_at` rekonstruiert werden. Ursache war kein Datenverlust: Releases fallen aus dem Index, weil die Pruefung sie **umklassifiziert** (Passwort im Archiv gefunden -> `status='passworded'`), nicht weil sie geloescht werden. Nur stand das nirgends.
+
+- **Das Aufräumen schreibt seine Zusammenfassung ins Log.** `$this->info()` geht nur auf die Konsole, und im Zeitplan wird diese Ausgabe verworfen – `grep "Gelöscht:" storage/logs/laravel.log` fand deshalb nie etwas. Jetzt steht nach jedem Lauf eine Zeile `Aufräumen: Gelöscht: …` im Log, beim stündlichen Lauf ebenso.
+- In der Tagesmeldung fehlte die Zahl der kleinen verschleierten Releases (`$klein`). Jetzt mit drin.
+- **Index-Bewegung wird mitgezählt.** `ReleaseIndex::sync()` weiss bereits, ob ein Release vor und nach dem Speichern im Index ist. Diese Bewegung wird jetzt gezählt, nach Grund getrennt (Passwort, Spam, verschleiert, unvollständig), und die Aufräumrunde schreibt sie ins Log: `Index-Bewegung: 2255 raus (1498 Passwort, 283 Spam), 86 rein.` Damit ist beim nächsten Mal in einer Logzeile ersichtlich, was heute eine Stunde Suche gekostet hat.
+- Das Mitzählen laeuft über den Cache und ist in `try/catch` gekapselt: es kann den Crawler nicht aufhalten, auch wenn der Cache ausfällt.
+- Neuer Test `tests/Feature/IndexBewegungTest.php` (5 Tests): Zählen beim Hereinkommen, Passwortfund, erneute Verschleierung, kein Bericht ohne Bewegung, Zähler werden zurückgesetzt.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag. Rückweg bleibt reiner Dateitausch.
+
+## [1.34.1] – 2026-11-18
+
+Korrektur am Selbsttest aus 1.34.0. Der Selbsttest hat beim Einspielen fälschlich angeschlagen und 1.34.0 zurückgeholt – die Rücksetzung selbst hat dabei richtig funktioniert, es ist nichts verloren gegangen.
+
+- **Der Datenbank-Test nutzt kein `artisan tinker` mehr.** tinker (psysh) legt sich eine Konfiguration unter `$HOME/.config/psysh` an. Als `www-data` ist das nicht erlaubt, der Befehl meldete deshalb einen Fehler („Writing to directory /var/www/.config/psysh is not allowed"), obwohl die Datenbank völlig in Ordnung war. Jetzt `migrate:status`: liest nur die migrations-Tabelle, braucht kein psysh, verändert nichts.
+- Alle artisan-Aufrufe des Selbsttests laufen mit `HOME=/tmp`, damit kein Werkzeug mehr versucht, in das Home von www-data zu schreiben.
+- **Die Startseiten-Prüfung warnt nur noch.** Ein 5xx kann auch an nginx, einer anderen Server-Adresse oder einem gerade neu startenden Dienst liegen – also an Dingen, die das Update nicht verursacht hat. Sie löst kein Zurückholen mehr aus.
+- Deutlichere Meldung bei einem Fehlschlag: dass der vorherige Stand zurückkommt und nichts verloren ist.
+
+## [1.34.0] – 2026-11-18
+
+Vier Korrekturen im Crawler und am Such-Index. **Keine Datenbank-Wanderung, kein neuer .env-Eintrag** – der Rückweg auf 1.33.0 ist reiner Dateitausch.
+
+- **Such-Index: abgerissene Verbindung wird neu aufgebaut.** Manticore schließt untätige Verbindungen selbst. Der Crawler hielt seine Verbindung aber über die ganze Laufzeit und baute sie nach einem Abriss nie wieder auf – ab dann scheiterte in diesem Prozess *jeder* Index-Eintrag. Erkennbar an der Dauerwarnung „Manticore-Sync fehlgeschlagen … MySQL server has gone away"; die betroffenen Releases fehlten still in der Suche. Echte SQL-Fehler bleiben Fehler.
+- **„Lock wait timeout" wird wiederholt.** MariaDB meldet das als SQLSTATE HY000, nicht als 40001. Der Fall fehlte in der Wiederholung, dadurch wurden die Teile eines Blocks verworfen, sobald mehrere Helfer gleichzeitig auf dasselbe Release trafen. Jetzt vier Versuche mit wachsender Pause.
+- **Index-Sync läuft nach dem COMMIT.** Der Manticore-Aufruf lief innerhalb der Transaktion, also unter der Zeilensperre des Releases. Bei hängendem Manticore blieb die Zeile bis zum Timeout von 3 Sekunden gesperrt.
+- **Header einlesen: eine Abfrage statt hunderter.** Die vorhandenen Releases eines Blocks werden einmal chunkweise nachgeschlagen statt einmal je Release. Gemessen an einem Block mit 20 000 Artikeln: 322 Abfragen vorher, 6 nachher.
+- **update.sh prüft sich selbst, solange die Rückholung noch greift.** Am Ende: PHP-Syntax der geänderten Dateien, artisan startet, Datenbank lesbar, Indexer-Befehle ladbar, Startseite ohne Serverfehler. Fällt der Test durch, holt update.sh den vorherigen Stand selbst zurück. Vorher galt ein Update als gelungen, sobald alle Befehle durchliefen – ein Stand, der erst beim Benutzen zerbricht, blieb installiert.
+- **zuruecksetzen.sh --letzte** als Weg zurück auf den Stand vor dem letzten Update (`--sicherung` bleibt gültig). Die Sicherung wird vorher auf Vollständigkeit geprüft.
+
+## [1.33.0] – 2026-11-17
+
+- **Kleine verschleierte Releases werden schnell wieder weggeräumt.** Neu `INDEXER_DELETE_OBFUSCATED_SMALL_MB` (50) und `INDEXER_DELETE_OBFUSCATED_SMALL_HOURS` (6): Verschleierte Releases unter 50 MB werden nach 6 Stunden gelöscht statt erst nach 3 Tagen. In Gruppen mit verschleierten Posts kommen davon Zehntausende pro Stunde; ein Film sind sie nie und einen Namen bekommen sie nie.
+- Dafür läuft `indexer:cleanup --nur-klein` jetzt stündlich. Das große Aufräumen bleibt wie bisher einmal täglich um 4 Uhr.
+- Große verschleierte Releases bleiben unverändert 3 Tage liegen, damit der PreDB-Abgleich Zeit hat, ihnen einen Namen zu geben.
+
+## [1.32.0] – 2026-11-17
+
+- **Blacklist auf vorhandene Releases anwenden.** Neuer Knopf unter Admin > Blacklist: "Als Spam markieren" oder "Löschen". Bisher galten die Regeln nur beim Crawlen, was schon im Index lag, musste von Hand weg.
+- Läuft in Häppchen (höchstens 5000 Releases und 25 Sekunden je Klick), damit nichts in eine Zeitüberschreitung läuft. Die Meldung sagt, ob noch weitere da sind.
+- Von Hand freigegebene oder markierte Releases (gesperrt) bleiben unberührt.
+
+## [1.31.0] – 2026-11-17
+
+- **Das Prüfen (PAR2/RAR) kommt wieder hinterher.** Es lief alle 15 Minuten mit 100 Releases, also 400 pro Stunde. Sobald verschleierte Releases gespeichert werden, kommen aber Zehntausende pro Stunde herein, und nichts bekam mehr einen Namen. Jetzt:
+  - Lauf alle 5 Minuten statt alle 15, Vorgabe 300 statt 100 Releases je Lauf (`INDEXER_INSPECT_PER_RUN`)
+  - **Neueste zuerst** statt älteste zuerst: Bei Rückstau bekommen die frischen Releases ihren Namen, alte laufen ohnehin aus.
+  - Neu `INDEXER_INSPECT_MIN_MB` (empfohlen 50): Kleine Releases werden gar nicht erst geprüft. In verschleierten Gruppen sind über 97 % der Posts kleiner als 100 MB und können kein Film sein; sie haben bisher die Prüfung der echten Releases verdrängt.
+  - Als Spam eingestufte Releases werden nicht mehr geprüft (sie sind unsichtbar und werden ohnehin gelöscht).
+
+## [1.30.0] – 2026-11-17
+
+- **Rollendes Fenster für den Rückstand.** Neu `INDEXER_BACKFILL_ROLLING=true`: Der Rückstand einer Gruppe reicht dann nie weiter zurück als ihre Backfill-Tage. Alles Ältere fällt weg, statt sich für immer anzusammeln. Bei einer Gruppe wie alt.binaries.bloaf, die täglich zig Millionen Artikel bekommt, arbeitet der Crawler sonst ewig an Milliarden alter Artikel.
+- Die Backfill-Tage je Gruppe (Admin > Newsgroups) gelten damit nicht mehr nur beim ersten Crawl, sondern dauerhaft. Ausgeschaltet bleibt alles wie bisher.
+- `INDEXER_BLIND_POSTS` (aus 1.29.0) bleibt standardmäßig aus. In der Praxis würfeln die Hochlade-Programme den Absender meist pro Artikel neu, nicht pro Upload: dann entsteht aus jedem Artikel ein eigenes Release. Die Funktion hilft nur bei Gruppen, in denen ein Upload einen gemeinsamen Absender hat. Vor dem Einschalten prüfen.
+
+## [1.29.1] – 2026-11-17
+
+- Die neuen Einstellungen aus 1.27.0 bis 1.29.0 fehlten in `env.additions.txt` und wurden deshalb beim Update nicht in die `.env` eingetragen. Jetzt kommen sie mit: `INDEXER_CRAWL_HEAD`, `INDEXER_CRAWL_MINUTES`, `INDEXER_CRAWL_CHUNK`, `INDEXER_CRAWL_HELPERS`, `INDEXER_CRAWL_HELPERS_PER_GROUP` und `INDEXER_BLIND_POSTS`. Vorhandene Werte bleiben unverändert.
+
+## [1.29.0] – 2026-11-17
+
+- **Posts ohne jede Betreff-Information werden erkannt.** In Gruppen wie alt.binaries.bloaf besteht der Betreff nur aus Zufallstext ("0NBSdzb7NeqZZu9mQDePVxZzsBoXwCkaCqoW62nldsFTim3aawejivPs"), ohne Dateinamen und ohne Teilezähler. Der Crawler hat solche Artikel bisher alle weggeworfen, deshalb kam aus diesen Gruppen fast nichts an. Jetzt fasst er sie über den (zufälligen) Absender und die Stunde zu einem Release zusammen; ein Upload über den Stundenwechsel bleibt dabei ein Release.
+- **Echte Größe und Dateianzahl kommen aus dem Artikel.** Beim Prüfen lädt der Indexer einen Artikel des Releases und liest den yEnc-Kopf (`=ybegin part=158 total=223 size=... name=...`). Daraus ergeben sich die Dateianzahl und die Größe, mit denen die PreDB das Release benennen kann.
+- Geschätzte Werte sind als Schätzung gekennzeichnet (neue Spalte `real_exact`), damit der PreDB-Abgleich dafür die größere Toleranz nimmt (3 % statt 0,5 %). Werte aus der PAR2 bleiben genau wie bisher.
+- Gilt für alle Gruppen, auch für später hinzugefügte.
+- **Standardmäßig aus.** Zum Einschalten `INDEXER_BLIND_POSTS=true` in die `.env`, danach `php artisan config:clear`. Zusätzlich muss im Admin unter Einstellungen "verschleierte Releases nicht speichern" ausgeschaltet sein, sonst werden die Posts sofort wieder verworfen. `php artisan indexer:status` warnt, wenn beides gegeneinander steht.
+
+## [1.28.0] – 2026-11-16
+
+- **Crawler läuft ohne Leerlauf.** Der Zeitplan startet ihn jetzt jede Minute (läuft schon einer, passiert nichts). Vorher lief er 8 von 20 Minuten: ein Lauf dauerte etwas über 10 Minuten und verpasste damit den nächsten Start.
+- **Helfer fürs Nachholen.** Freie Verbindungen (NNTP_CONNECTIONS minus Anzahl Gruppen) lesen zusätzlich den Rückstand, die meisten in der Gruppe mit dem größten Rückstand. Vorgabe: bis zu 8 Helfer, höchstens 5 je Gruppe (`INDEXER_CRAWL_HELPERS`, `INDEXER_CRAWL_HELPERS_PER_GROUP`).
+- Jeder Prozess holt sich ein eigenes Stück des Rückstands (500.000 Artikel, `INDEXER_CRAWL_CHUNK`). Wird er beendet oder stürzt ab, geht der ungelesene Rest zurück und wird später gelesen.
+- Releases werden unter Zeilensperre geschrieben, damit zwei Prozesse an derselben Gruppe sich keine Teile überschreiben.
+
+## [1.27.0] – 2026-11-16
+
+- **Crawler liest das Neueste zuerst.** Hat eine Gruppe viel nachzuholen (erster Crawl mit vielen Backfill-Tagen, längere Pause), werden zuerst die neuesten 200.000 Artikel gelesen. Der Rückstand wird gemerkt und danach nachgeholt, von neu nach alt. Vorher wurde stur von alt nach neu gelesen: ein Release von gestern kam erst, wenn das ganze Jahr davor fertig war.
+- **Kein Lauf blockiert mehr die anderen Gruppen.** Je Lauf und Gruppe wird höchstens 8 Minuten nachgeholt, dann startet der nächste Lauf und liest wieder überall das Neueste. Vorher hielt eine Gruppe im Backfill den ganzen Crawl tagelang fest, und fertige Gruppen bekamen so lange nichts Neues.
+- Admin > Newsgroups und `indexer:status` zeigen je Gruppe, wie viele Artikel noch nachzuholen sind.
+- Einstellbar in der `.env`: `INDEXER_CRAWL_HEAD` (Vorgabe 200000) und `INDEXER_CRAWL_MINUTES` (Vorgabe 8). Von Hand ohne Zeitgrenze: `php artisan indexer:crawl --group=NAME --minutes=0`.
+
+## [1.26.1] – 2026-11-13
+
+- Fansub-Releases wie `[Gruppe]_Titel_12_DVD_[CRC].mkv ...` werden jetzt erkannt: Titel und Folge werden aus dem Dateinamen statt dem Beschreibungstext gelesen. Dadurch finden sich jetzt auch für diese Anime-Releases Cover und Titel.
+- Nach diesem Update werden bisher nicht gefundene Releases einmal automatisch erneut auf Metadaten geprüft (wie bei Kategorie-Regeln schon vorhanden).
+- Die Platzhalter-Kategorie im Cover-Kästchen (ohne Cover) wird jetzt gekürzt, damit sie nicht mehr umbricht.
+
+## [1.26.0] – 2026-11-13
+
+- **Breite wählbar**: der Inhalt nutzt jetzt die **ganze Seite** statt mittig auf 1680 px begrenzt zu sein. Unter Admin > Einstellungen > Breite steht die Vorgabe für alle, im Profil kann jeder für sich "Ganze Breite" oder "Mittig" wählen.
+- Die Suchleiste oben darf entsprechend breiter werden.
+
+## [1.25.1] – 2026-11-13
+
+- Ist die Datenbank zu groß für einen vollen Abzug (bei dir 18 GB), werden jetzt nur die **größten Tabellen ausgelassen** und alles andere gesichert: Einstellungen, Konten, Kategorien, Gruppen, Merklisten. Vorher gab es in dem Fall gar keinen Abzug. Grenze je Tabelle: `BACKUP_TABLE_MAX_MB` (Vorgabe 200).
+
+## [1.25.0] – 2026-11-13
+
+### Sicherung bei jedem Update
+- `update.sh` legt **vor** jeder Änderung eine Sicherung an: Programmcode, Versionsnummer und die Liste der gelaufenen Migrationen unter `/var/backups/drstr4nge/<Zeitpunkt>-v<Version>`.
+- Die **Datenbank** wird mitgesichert, solange sie unter 2 GB groß ist (bei Millionen Releases dauert ein Abzug sonst Stunden). Grenze änderbar mit `BACKUP_DB_MAX_MB=...`.
+- Bricht das Update ab, wird der alte Programmstand **automatisch zurückgeholt** und gesagt, wie die Datenbank bei Bedarf zurückkommt.
+- Von Hand: `sudo bash zuruecksetzen.sh --sicherung` holt den Stand von vor dem letzten Update zurück, `--sicherungen` listet die vorhandenen auf. Es werden die letzten drei behalten.
+
+### Oberfläche
+- Releases stehen jetzt als **Karten** statt in einer Tabelle: Cover links, Name mit Schildern, Größe und Datum, rechts NZB. Fehlt ein Cover, steht dort die Kategorie statt eines leeren Kastens.
+- **Startseite**: oben ein Kopfbereich mit großer Suche und den vier Kennzahlen, darunter erst die Cover-Reihen und die neuesten Releases.
+- **Ragnarök**: Glut-Schimmer im Hintergrund, goldene Kanten an den Flächen und ein Runenband unter den Überschriften.
+
+## [1.24.2] – 2026-11-13
+
+- **Farbige Schilder** an jedem Release: Sprache, Ton, Auflösung, Quelle, HDR, Codec und Folge (S02E11) werden aus dem Namen gelesen und als Chips angezeigt — in jeder Liste und in jedem Design.
+- **Startseite**: Suchfeld mit Kategorie-Auswahl und vier Kennzahlen (Releases, heute neu, Gruppen, zuletzt gefunden). Die Gesamtzahl kommt als Schätzung aus der Tabellenstatistik, damit die Seite bei Millionen Releases schnell bleibt; die Werte werden zehn Minuten zwischengespeichert.
+- **Ragnarök**: Überschriften in Cinzel, passend zum Banner.
+
+## [1.24.1] – 2026-11-13
+
+- Die Migration für die Design-Wahl brach ab, wenn die Spalte `is_vip` in `users` anders heißt. Die neue Spalte hängt jetzt einfach hinten an.
+
+## [1.24.0] – 2026-11-13
+
+### Designs
+- Neues Design **Ragnarök**: dunkler Grund, Glut-Orange, Gold, und oben ein Banner. Das bisherige Design bleibt der **Standard** — es ändert sich nichts, solange niemand umstellt.
+- **Admin > Einstellungen > Design**: Vorgabe für die ganze Seite, dazu ein eigenes **Banner** hochladbar (PNG, JPG oder WebP, bis 4 MB, bis 4000 x 1600 Pixel). Ohne eigenes Banner zeigt Ragnarök das mitgelieferte.
+- **Profil > Design**: jeder Nutzer wählt für sich selbst "wie vorgegeben", Standard oder Ragnarök. Die eigene Wahl geht vor der Vorgabe.
+- Die Designs sind reine Farbsätze über demselben Aufbau. Neue Seiten sehen damit in jedem Design sofort richtig aus; Prüfungen stellen sicher, dass jedes Design alle Farben setzt und keine unbekannten erfindet.
+
+## [1.23.4] – 2026-11-13
+
+### Filme ohne Jahreszahl und falsche Spiele-Treffer
+- Ein Film ohne Jahr im Namen (`Christmas.at.the.Plaza...1080p.WEB-DL.H.264-GLOTZE`, viele TV-Filme) landete unter "Sonstiges" oder sogar unter PC/Spiele, weil "Plaza" auch eine Spiele-Gruppe ist. Jetzt reicht ein Video-Merkmal (1080p, x264, WEB-DL, HDTV ...), damit es als Film erkannt wird.
+- Spiele-Gruppen, Crack-Wörter und "ISO" ziehen ein Release nur noch dann nach PC, wenn kein Video-Merkmal im Namen steht.
+
+### Sport und Filme sauber getrennt
+- Mehrdeutige Kürzel (F1, DTM, WRC, Tennis, Golf, Boxen) landen nur noch dann in TV/Sport, wenn im Namen auch ein Sport-Wort steht (Rennen, Qualifying, Grosser Preis, Spieltag, Finale, Highlights ...). `F1.Der.Film.2025...BluRay` bleibt damit ein Film, `F1.2026.Grosser.Preis.der.USA.Rennen...` ist Sport.
+- Sport-Übertragungen bekommen keinen Film- oder Serientitel mehr angehängt. Ein früher falsch zugeordneter Titel (samt Cover) wird beim Neu-Einordnen entfernt.
+
+### Neu-Einordnen bricht nicht mehr ab
+- `indexer:recategorize` merkt sich nach jedem Block, wie weit es gekommen ist. Wird es beendet (Neustart, Update, SIGTERM), macht der nächste Lauf **dort weiter** statt von vorne. Vorher begann ein mehrstündiger Durchlauf nach jedem Abbruch wieder bei null.
+- Beim Beenden hält der Befehl sauber an und speichert den Stand. Damit verschwindet auch der Log-Eintrag "failed with exit code [143]".
+- Im Zeitplan läuft er in Blöcken von 200.000 Releases je Lauf, statt stundenlang am Stück. `--limit` setzt die Blockgröße von Hand.
+- Die Regel-Version wird erst gespeichert, wenn der Durchlauf wirklich fertig ist.
+
+## [1.23.2] – 2026-11-13
+
+- **Zeitlimits**: nginx `fastcgi_read_timeout` steht jetzt auf 300 Sekunden, und PHP bekommt dieselbe Grenze (`max_execution_time = 300`, `request_terminate_timeout = 330`, `memory_limit = 512M`). Vorher brach PHP nach 30 Sekunden ab, egal was in nginx stand — das war die eigentliche Ursache für 502/504 auf schweren Seiten.
+- Das Update zieht beide Werte auch bei bestehenden Installationen nach.
+
+## [1.23.1] – 2026-11-13
+
+- Die neue Einordnung für Sport und Musik gilt jetzt auch für **vorhandene** Releases: nach dem Update läuft das Neu-Einordnen innerhalb von zehn Minuten von selbst an (`indexer:recategorize --if-changed` im Zeitplan).
+- `indexer:recategorize` zeigt den Fortschritt an und sagt am Ende, wie viele Releases tatsächlich die Kategorie gewechselt haben.
+
+## [1.23.0] – 2026-11-12
+
+### Untersektionen im Menü
+- **Filme** und **Serien** im Menü sind jetzt Aufklappmenüs mit ihren Unterkategorien (Filme: SD, HD, 4K, BluRay, Anime; Serien: SD, HD, UHD, Sport, Anime, Doku). Alles Weitere (Konsolen, Audio, PC, XXX, Sonstiges) steht unter **Mehr**, nach Hauptkategorie gruppiert.
+- Über der Release-Liste stehen **Reiter** für die Unterkategorien der gerade gewählten Hauptkategorie; der aktive ist hervorgehoben.
+- Eigene Kategorien aus Admin > Kategorien erscheinen automatisch im Menü und in den Reitern.
+- Am Handy stehen die Unterpunkte eingerückt im Burger-Menü.
+
+### Besser einsortiert
+- **Sport ohne Folgennummer** (UFC 300, Formel 1, Bundesliga, NFL, MotoGP, Darts ...) landete unter "Sonstiges", jetzt unter TV/Sport.
+- **Musik ohne Dateiliste** (`…-FLAC-1991-GRP`, `…-MP3`) landete unter "Sonstiges", jetzt unter Audio/Lossless bzw. Audio/MP3, Hörbücher unter Audio/Hörbücher. Ein Video mit AAC- oder MP3-Ton bleibt ein Film.
+
+## [1.22.0] – 2026-11-12
+
+### Forum entfernt
+Das Forum ist wieder aus dem Indexer ausgebaut. Der Indexer ist damit wie vor Version 1.21.0 ein reiner Indexer.
+
+- Seiten unter `/forum`, der Menüpunkt "Forum", der Forum-Admin und der Haken "Forum einschalten" sind weg.
+- Die Forum-Befehle (`forum:*`) und ihre Einträge im Zeitplan entfallen.
+- Beim Update werden die Forum-Tabellen (`forum_*`) und die Forum-Einstellungen aus der Datenbank entfernt. **Die Beiträge und Themen sind damit gelöscht.** Wer sie behalten will, sichert die Datenbank vor dem Update.
+- `install.sh` fragt nicht mehr nach dem Forum, `install-indexer.sh` und `install-indexer-mit-forum.sh` entfallen (es gibt nur noch `install.sh`).
+- `FORUM_ENABLED` und `FORUM_BOT_NAME` werden nicht mehr gelesen und können aus der `.env` raus.
+
+## [1.21.0] – 2026-11-11
+
+### Forum eingebaut
+Das Forum ist jetzt Teil des Indexers: ein Login, ein Admin, ein Update. Das frühere eigenständige Forum-Projekt entfällt.
+
+- **Forum unter `/forum`**, im Menü neben Start, Releases, Filme, Serien. Ein- und ausschalten unter Admin > Einstellungen ("Forum einschalten"). Aus heißt: Seiten weg, Beiträge bleiben.
+- **Alles vom Indexer übernommen:** Konten, Namen, Admin, VIP und Sperren. Kein zweiter Login, kein zweites Passwort, keine zweite 2FA. Wer im Indexer gesperrt wird, ist sofort auch im Forum gesperrt und umgekehrt.
+- **Sektionen aus den Kategorien** des Indexers, auch aus eigenen (Admin > Kategorien), mit deutschen Namen. Dazu NEWS, Hilfe und Support, ANIME und Userposts-Bereiche. Alles im Forum-Admin umbenennbar.
+- **Neue Releases werden automatisch Themen** (alle 5 Minuten, direkt aus der Datenbank, mit Cover, Jahr und Bewertung). Dasselbe Release von mehreren Indexern ergibt ein Thema mit allen Quellen.
+- **Beim Einschalten werden alle vorhandenen Releases nachgeholt** und als Themen angelegt, nicht nur die neuen. Das läuft im Hintergrund (rund 2.000 Releases pro Minute). Stand, Stopp-Knopf und eine kleinere Auswahl (nur mit erkanntem Titel, letzte 30 Tage, letztes Jahr) gibt es im Forum-Admin unter Einstellungen.
+- Die automatischen Themen kommen von **DrStr4nge** statt vom "Indexer-Bot". Der Name ist im Forum-Admin unter Einstellungen änderbar.
+- **Poster und Newsgroup** stehen im Thema (wer das Release ins Usenet gestellt hat) und im ersten Beitrag.
+- **Weitere Indexer** als Quelle eintragbar (Forum-Admin > Indexer), wie bisher.
+- Shoutbox, private Nachrichten (verschlüsselt), Support-Tickets, Meldungen, Moderatoren-Rollen, Rechte je Rolle, Doppelkonten-Erkennung, IP-Sperren, verbotene Clients.
+- Zeitplan, Aufräumen und Sicherung des Indexers gelten mit. Ein Update bringt das Forum mit, ein eigenes Update-Script gibt es nicht mehr.
+- `install.sh` fragt "Forum einschalten?" (Standard: nein).
+
+### Behoben
+- Das Nachholen arbeitete sich durch Spam und unvollständige Releases, obwohl die gar nicht gepostet werden: die Auswahl trifft jetzt die Datenbank, dadurch geht es ein Vielfaches schneller. Die Ausgabe nennt außerdem den Grund, wenn ein Release übersprungen wird.
+- Das Nachholen kroch durch gelöschte Release-Nummern (im Zähler ging es kaum voran, es entstanden fast keine Themen). Jetzt werden Lücken übersprungen, und es prüft 5.000 statt 2.000 Releases pro Minute.
+- "Kategorien abgleichen", "Nutzer abgleichen" und der Haken "Forum einschalten" brachen mit Fehler 500 ab: die Forum-Befehle waren nur in der Konsole angemeldet, nicht im Browser.
+
+### Zurück auf eine frühere Version
+- Neu: `sudo bash zuruecksetzen.sh` installiert eine frühere Version (ohne Angabe: die vorige, mit Rückfrage). Daten, Einstellungen und Forum-Beiträge bleiben.
+
+## [1.20.0] – 2026-11-10
+
+### Neu
+- PreDB-Import liest jetzt auch SQL-Dumps (mysqldump), z.B. den Monats-Dump von skwirll.com mit über 13 Millionen Pres: `php artisan indexer:pre-import --skwirll` lädt den aktuellen Dump direkt, oder eine heruntergeladene Datei: `php artisan indexer:pre-import /tmp/skwirll.sql.gz`. Vorhandene Einträge bleiben, neue kommen dazu; danach werden Releases verknüpft.
+- Installscript fragt am Ende "Forum mitinstallieren?" (Standard: nein). Bei ja kommt das DrStr4nge Forum (eigenes Projekt, Alpha) unter `/forum` dazu, Login mit den Indexer-Konten. Am Indexer-Code ändert sich dadurch nichts. Ohne Rückfragen: `INSTALL_FORUM=ja`, aus einem entpackten Ordner: `FORUM_SRC=/pfad/zum/forum`.
+- Startbefehle mit fester Wahl: `install-indexer.sh` (nur Indexer) und `install-indexer-mit-forum.sh` (Indexer mit Forum). Beide starten `install.sh`.
+- `update.sh` bringt ein installiertes Forum (`/var/www/forum`) gleich mit auf den neuesten Stand. Auslassen: `FORUM_UPDATE=0`. Fehler beim Forum brechen das Indexer-Update nicht ab.
+
+### Kategorien im Admin
+- Neu: Admin > **Kategorien**. Eigene Haupt- und Unterkategorien anlegen (z.B. Movies/3D, Kurse), mit Suchwörtern und Ausnahmen für die Zuordnung. Standard-Kategorien lassen sich umbenennen und um Suchwörter ergänzen, "Zurücksetzen" stellt sie wieder her.
+- Eine Unterkategorie bekommt nur Releases, die ohnehin in ihre Hauptkategorie fallen (3D unter Movies nimmt keine Serien). Mit "Nur aus" noch enger: z.B. "Anime German" unter TV nur aus TV/Anime mit den Suchwörtern German, GerSub nimmt nur deutsche Anime-Serien. Eigene Hauptkategorien werden vor den Standard-Regeln geprüft.
+- Neue Kategorien erscheinen sofort in Suche, Newznab-API (Sonarr/Radarr, t=caps) und unter Mindestgrößen. Vorhandene Releases werden in den nächsten Minuten neu eingeordnet, nur im betroffenen Bereich (bei neuer Hauptkategorie alle).
+
+### Mindestgröße je Kategorie
+- Neu: Admin > **Mindestgrößen**. Für jede Kategorie und Unterkategorie eine eigene Mindestgröße in MB (z.B. Movies/UHD 4000, Audio 20). Leer = Unterkategorie wie die Hauptkategorie. 0 = keine eigene Grenze. Neue Kategorien erscheinen dort automatisch, neue Unterkategorien übernehmen den Wert ihrer Hauptkategorie.
+- Filme und Serien unter 120 MB gelten als Spam (z.B. nur Sample, Untertitel oder Fake). Neue werden gar nicht erst angezeigt. Das nächtliche Aufräumen (04:00) löscht alle kleinen Filme und Serien, deren Upload mehr als 6 Stunden her ist (`INDEXER_DELETE_SMALL_HOURS`), auch schon vorhandene und per Backfill gerade erst geholte. Von Hand freigegebene bleiben.
+- Standard in der `.env`: `INDEXER_MIN_SIZE_MOVIES_MB=120`, `INDEXER_MIN_SIZE_TV_MB=120` (0 = aus). Werte im Admin gehen vor. Gilt für alle Unterkategorien (HD, SD, UHD, Anime, Doku, Sport ...).
+
+### Sonarr/Radarr
+- In der interaktiven Suche ist der Release-Titel jetzt anklickbar: er öffnet die Titelseite im Indexer (ohne erkannten Titel die Suche nach dem Release-Namen). Die API liefert dafür den Info-Link (`<comments>`) mit.
+
+### Behoben
+- Betreffs mit dem Dateinamen vorne ohne Anführungszeichen (z.B. `[NFS]Show_S2_11[GerSub][720p][1714697C].rar.vol03+04.PAR2 Show 2 Ep.11 - MKV - Anime German sub yEnc (1/5)`) wurden in viele kleine Releases zerlegt: eins pro Datei (rar, jede PAR2), mit dem ganzen Betreff als Namen. Jetzt wird es ein Release mit sauberem Namen und allen Dateien.
+- Fansub-Schreibweise `[Gruppe]Name ... [CRC32]` wird als Anime erkannt.
+
+### Freigegeben
+- "Verschleierte Releases nicht speichern" (Admin > Einstellungen, seit 1.17.0) ist kein BETA mehr. Ausschalten weiterhin jederzeit: Haken entfernen und speichern.
+
 ## [1.19.0] – 2026-11-06
 
 ### Weniger Speicherplatz

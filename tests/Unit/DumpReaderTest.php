@@ -51,4 +51,40 @@ class DumpReaderTest extends TestCase
         $this->assertCount(2, $r);
         $this->assertSame('B.Show.S01E01-TV', $r[1]['title']);
     }
+
+    public function test_sql_dump_skwirll(): void
+    {
+        $r = $this->rows(<<<'SQL'
+-- MySQL dump 10.13
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+CREATE TABLE `temp_dump` (
+  `name` varchar(255) NOT NULL,
+  `category` varchar(255) NOT NULL DEFAULT 'PRE',
+  `group` varchar(255) NOT NULL,
+  `files` int(10) unsigned DEFAULT NULL,
+  `size` int(10) unsigned DEFAULT NULL,
+  `imdb_id` varchar(255) DEFAULT NULL,
+  `nuke_status` int(11) DEFAULT NULL,
+  `nuke_status_reason` varchar(255) DEFAULT NULL,
+  `nuke_status_updated_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  UNIQUE KEY `releases_name_unique` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+LOCK TABLES `temp_dump` WRITE;
+INSERT INTO `temp_dump` VALUES
+('___Dreagaenn_-_Opera-CDR-2009-CRUELTY','MUSIC','CRUELTY',1,24,NULL,NULL,NULL,NULL,'2010-05-26 16:16:14'),
+('Some.Movie.2024.German.1080p.WEB.x264-GRP','X264','GRP',45,4300,'tt1234567',1,'dupe, it\'s older (P2P)','2024-01-02 00:00:00','2024-01-01 10:00:00'),
+('Show.S01E01.720p.HDTV.x264-ABC','TV','ABC',NULL,NULL,NULL,NULL,NULL,NULL,'2023-11-11 21:19:46');
+INSERT INTO `temp_dump` VALUES ('A.B.C.2020-XYZ1','APPS','XYZ',2,10,NULL,NULL,NULL,NULL,'2020-01-01 00:00:00'),('D.E.F.2021-XYZ2','APPS','XYZ',3,20,NULL,2,'unnuke ok','2021-01-01 00:00:00','2021-01-01 00:00:00');
+UNLOCK TABLES;
+SQL);
+        $this->assertCount(5, $r);
+        $this->assertSame('___Dreagaenn_-_Opera-CDR-2009-CRUELTY', $r[0]['title']);
+        $this->assertSame(24 * 1024 * 1024, $r[0]['size']);
+        $this->assertSame('2010-05-26 16:16:14', $r[0]['predate']);
+        $this->assertSame("dupe, it's older (P2P)", $r[1]['nuke_reason']);
+        $this->assertSame(\App\Models\Predb::NUKED, $r[1]['nuked']);
+        $this->assertSame('D.E.F.2021-XYZ2', $r[4]['title']);
+        $this->assertSame(\App\Models\Predb::UNNUKED, $r[4]['nuked']);
+    }
 }

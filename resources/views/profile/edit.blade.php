@@ -22,6 +22,36 @@
         </section>
 
         <section class="tm-panel">
+            <h2 class="tm-h2" style="margin-bottom:14px">Design</h2>
+            @if (session('status') === 'design-updated')<div class="tm-alert ok" style="margin-bottom:14px">Design gespeichert.</div>@endif
+            <form method="POST" action="{{ route('profile.theme') }}" class="tm-stack">@csrf
+                <div>
+                    <label class="tm-label" for="theme">Aussehen der Seite</label>
+                    <select class="tm-select" id="theme" name="theme">
+                        <option value="">Wie vorgegeben ({{ \App\Support\Brand::THEME_NAMES[\App\Support\Brand::siteTheme()] }})</option>
+                        @foreach (\App\Support\Brand::THEME_NAMES as $wert => $name)
+                            <option value="{{ $wert }}" @selected(old('theme', $user->theme) === $wert)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="tm-muted tm-small" style="margin-top:6px">Gilt nur für dich. "Ragnarök" ist dunkler, mit Glut-Orange, Gold und Banner oben.</p>
+                    @error('theme')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                </div>
+                <div>
+                    <label class="tm-label" for="layout_width">Breite</label>
+                    <select class="tm-select" id="layout_width" name="layout_width">
+                        <option value="">Wie vorgegeben ({{ \App\Support\Brand::WIDTH_NAMES[\App\Support\Brand::siteWidth()] }})</option>
+                        @foreach (\App\Support\Brand::WIDTH_NAMES as $wert => $name)
+                            <option value="{{ $wert }}" @selected(old('layout_width', $user->layout_width) === $wert)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                    <p class="tm-muted tm-small" style="margin-top:6px">Auf breiten Bildschirmen: ganze Seite nutzen oder mittig begrenzen.</p>
+                    @error('layout_width')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                </div>
+                <div><button class="tm-btn tm-btn-primary">Speichern</button></div>
+            </form>
+        </section>
+
+        <section class="tm-panel">
             <h2 class="tm-h2" style="margin-bottom:14px">Passwort ändern</h2>
             @if (session('status') === 'password-updated')<div class="tm-alert ok" style="margin-bottom:14px">Passwort geändert.</div>@endif
             <form method="POST" action="{{ route('password.update') }}" class="tm-stack">@csrf @method('put')

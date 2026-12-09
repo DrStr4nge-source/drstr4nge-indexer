@@ -7,7 +7,7 @@ class Release extends Model
     protected $guarded = [];
     protected $casts = [
         'files' => \App\Casts\ReleaseFiles::class, 'posted_at' => 'datetime',
-        'obfuscated' => 'boolean', 'inspected' => 'boolean', 'locked' => 'boolean', 'meta_checked' => 'boolean',
+        'obfuscated' => 'boolean', 'real_exact' => 'boolean', 'inspected' => 'boolean', 'locked' => 'boolean', 'meta_checked' => 'boolean',
     ];
 
     /** Pre-Daten immer mitladen (eine Abfrage pro Liste) */

@@ -82,4 +82,25 @@ class SubjectParserTest extends TestCase
         // ohne Dateiendung bleibt alles wie vorher
         $this->assertSame('Ein Film 2020 1080p', SubjectParser::parse('Ein Film 2020 1080p yEnc (1/5)')['prefixName']);
     }
+
+    public function test_dateiname_vorne_ohne_anfuehrungszeichen(): void
+    {
+        $tail = ' Asura Cryin´ 2 Ep.11 - MKV - Anime German sub by yoda85 yEnc ';
+        $base = '[NFS]Asura_Cryin_S2_11[GerSub][720p][1714697C]';
+        $names = [];
+        foreach (['.rar' => '(1/400)', '.rar.vol03+04.PAR2' => '(1/5)', '.rar.vol15+16.PAR2' => '(2/20)', '.rar.vol31+32.PAR2' => '(1/40)', '.par2' => '(1/1)'] as $ext => $cnt) {
+            $p = SubjectParser::parse($base . $ext . $tail . $cnt);
+            $this->assertNotNull($p);
+            $this->assertSame($base . $ext, $p['file'], 'Datei');
+            $this->assertSame($base, $p['fileBase']);
+            $names[] = $p['prefixName'];
+        }
+        $this->assertSame([$base], array_values(array_unique($names)), 'alle Dateien ein Release');
+        // normale Betreffs bleiben wie sie sind
+        $p = SubjectParser::parse('Show.S01E01.German.720p.WEB [01/20] - "Show.S01E01.part01.rar" yEnc (1/50)');
+        $this->assertSame('Show.S01E01.German.720p.WEB', $p['prefixName']);
+        $this->assertSame('Show.S01E01.part01.rar', $p['file']);
+        $p = SubjectParser::parse('Mein Urlaub 2026 Teil 1 yEnc (1/3)');
+        $this->assertSame('Mein Urlaub 2026 Teil 1', $p['prefixName'], 'ohne Dateiendung vorne: unverändert');
+    }
 }

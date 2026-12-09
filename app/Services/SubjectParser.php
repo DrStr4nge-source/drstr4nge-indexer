@@ -8,6 +8,7 @@ namespace App\Services;
  *   (7/8) - Description - "Name.rar.vol12+10.PAR2" - 318,06 MB - yEnc (4/11)
  *   [01/20] - "Name.S01E01.mkv" (1/50)
  *   1 yEnc (78/1421)
+ *   Name[720p].rar.vol03+04.PAR2 Beschreibung - MKV yEnc (1/5)
  */
 class SubjectParser
 {
@@ -64,6 +65,18 @@ class SubjectParser
         $expected = preg_match('/[\[\(]\s*\d+\s*\/\s*(\d+)\s*[\]\)]/', $prefix, $e) ? min(5000, (int) $e[1]) : 0;
         $prefixName = self::cleanPrefix($prefix);
         $fileBase = $file !== null && $file !== '' ? self::stripExtensions($file) : null;
+
+        // Dateiname ohne Anführungszeichen VORNE, danach eine Beschreibung:
+        //   "[NFS]Show_S2_11[GerSub][720p][ABC].rar.vol03+04.PAR2 Show 2 Ep.11 - MKV - Anime German sub yEnc (1/5)"
+        // Sonst wird jede Datei (rar, jede vol-PAR2) ein eigenes Release mit dem ganzen Betreff als Namen.
+        if ($file === null && $prefixName !== '' && preg_match('/^(\S{5,})\s+\S/u', $prefixName, $ft) && preg_match(self::FILE_END, $ft[1])) {
+            $base = self::stripExtensions($ft[1]);
+            if ($base !== '' && $base !== $ft[1] && self::meaningful($base)) {
+                $file = $ft[1];
+                $fileBase = $base;
+                $prefixName = self::sceneName($base);
+            }
+        }
 
         // Dateiname ohne Anführungszeichen ("Name - GRP.vol001+002.par2 yEnc (1/3)"): Endung abschneiden,
         // damit alle Dateien eines Posts ein Release bilden und nicht jede Datei ein eigenes
@@ -131,9 +144,13 @@ class SubjectParser
         $p = preg_replace('/[\[\(]\s*\d+\s*\/\s*\d+\s*[\]\)]/', ' ', $p);          // [01/20] (7/8)
         $p = preg_replace('/\b\d+(?:[.,]\d+)?\s*[KMGT]i?B\b/i', ' ', $p);         // 318,06 MB
         $p = preg_replace('/\byEnc\b/i', ' ', $p);
-        $p = trim(preg_replace('/\s+/', ' ', $p));
-        // Platzhalter-Wörter am Anfang/Ende entfernen ("Description - Name" => "Name")
-        $words = preg_split('/\s*[-|]\s*/', $p, -1, PREG_SPLIT_NO_EMPTY);
+        $p = trim(preg_replace('/\s+/', ' ', $p), " -|\t");   // Trenner am Rand weg, sonst bleibt "- Description"
+        // Platzhalter-Wörter am Anfang/Ende entfernen ("Description - Name" => "Name").
+        // Nur an Trennern MIT Leerzeichen teilen: Ein Bindestrich ohne Leerzeichen gehört zum Namen
+        // ("x264-GRP", "WEB-DL", "Spider-Man") und darf nicht zerlegt werden. Der Strich wird beim
+        // Zusammensetzen zu " - ", was den Namen sonst unbrauchbar macht: Pre-Zuordnung, Suche und
+        // Kategorie-Erkennung arbeiten mit der Szene-Schreibweise.
+        $words = preg_split('/\s+-\s+|\s*\|\s*/', $p, -1, PREG_SPLIT_NO_EMPTY);
         $words = array_values(array_filter($words, fn ($w) => !in_array(mb_strtolower(trim($w)), self::GENERIC, true)));
         return trim(implode(' - ', $words), " -_|\t");
     }

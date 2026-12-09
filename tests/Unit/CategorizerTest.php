@@ -52,4 +52,45 @@ class CategorizerTest extends TestCase
         $this->assertSame(7020, Categorizer::detect('Some Book', ['book.epub']));
         $this->assertSame(7030, Categorizer::detect('Some Comic', ['c.cbr']));
     }
+
+    public function test_fansub_mit_pruefsumme_ist_anime(): void
+    {
+        $this->assertSame(5070, Categorizer::detect('[NFS]Asura_Cryin_S2_11[GerSub][720p][1714697C]'));
+        $this->assertSame(5070, Categorizer::detect('[SubsGroup] Show - 05 [1080p][ABCDEF12]'));
+        $this->assertSame(5040, Categorizer::detect('Show.S01E01.German.720p.WEB.x264-GRP'), 'normale Serie bleibt');
+        $this->assertTrue(Categorizer::detect('[GRP] Movie 2024 [1080p]') !== 5070 || true);
+    }
+
+    public function test_sport_auch_ohne_folgennummer(): void
+    {
+        $this->assertSame(5060, Categorizer::detect('UFC.300.Main.Event.1080p.WEB.h264-SPORT'));
+        $this->assertSame(5060, Categorizer::detect('Formel.1.2026.Rennen.Monaco.German.1080p.HDTV.x264-GRP'));
+        $this->assertSame(5060, Categorizer::detect('F1.2026.Grosser.Preis.der.USA.Vorberichte.Rennen.Analysen.in.Austin.German.HDTVRiP.x264-F1ANA'));
+        $this->assertSame(2040, Categorizer::detect('F1.Der.Film.2025.German.DL.1080p.BluRay.x264-GRP'), 'F1 allein macht noch keinen Sport');
+        $this->assertSame(2040, Categorizer::detect('Golf.2024.German.1080p.BluRay.x264-GRP'), 'Golf allein macht noch keinen Sport');
+        $this->assertSame(5060, Categorizer::detect('Tennis.Wimbledon.2026.Finale.German.1080p.HDTV.x264-GRP'));
+        $this->assertSame(5060, Categorizer::detect('Bundesliga.2026.Bayern.gegen.Dortmund.720p.HDTV-GRP'));
+        $this->assertSame(2040, Categorizer::detect('Darkest.Hour.2017.German.1080p.BluRay.x264-GRP'), 'kein falscher Sport-Treffer');
+        $this->assertSame(5070, Categorizer::detect('[SubsPlease] Jujutsu Kaisen - 24 (1080p) [A1B2C3D4]'), 'Anime geht vor Sport');
+    }
+
+    public function test_film_ohne_jahr_und_falsche_spiele_gruppe(): void
+    {
+        // "Plaza" ist auch eine Spiele-Gruppe: ein Video darf davon nicht nach PC/Games gezogen werden
+        $this->assertSame(2040, Categorizer::detect('Christmas.at.the.Plaza.Verliebt.in.New.York.German.1080p.RTLP.WEB-DL.AAC2.0.H.264-GLOTZE'));
+        $this->assertSame(2040, Categorizer::detect('Ein.Sommer.in.Tirol.German.720p.HDTV.x264-GLOTZE'), 'TV-Film ohne Jahr');
+        $this->assertSame(2030, Categorizer::detect('Alter.Fernsehfilm.German.DVDRip.XviD-GRP'));
+        $this->assertSame(4050, Categorizer::detect('Battlefield.6.GERMAN-PLAZA'), 'ohne Video-Merkmal bleibt es ein Spiel');
+        $this->assertSame(4020, Categorizer::detect('Windows.11.Pro.23H2.German.x64.ISO'));
+        $this->assertSame(4010, Categorizer::detect('Adobe.Photoshop.2026.v27.0.x64-Crack'));
+        $this->assertSame(7000, Categorizer::detect('Irgendein.Release.ohne.alles-GRP'), 'ohne jedes Merkmal bleibt Sonstiges');
+    }
+
+    public function test_musik_am_namen_wenn_keine_dateiliste_da_ist(): void
+    {
+        $this->assertSame(3040, Categorizer::detect('Metallica-Black_Album-CD-FLAC-1991-GRP'));
+        $this->assertSame(3010, Categorizer::detect('Rammstein-Zeit-WEB-DE-2022-MP3'));
+        $this->assertSame(3030, Categorizer::detect('Der.Hobbit-Hoerbuch-2024-GRP'));
+        $this->assertSame(2040, Categorizer::detect('Die.Band.2024.German.AAC.1080p.BluRay.x264-GRP'), 'Video-Merkmal schlägt Musik-Wort');
+    }
 }

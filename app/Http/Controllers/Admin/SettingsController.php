@@ -13,6 +13,11 @@ class SettingsController extends Controller
         return view('admin.settings', [
             'siteName' => Setting::get('site_name', config('app.name')),
             'logoPath' => Setting::get('logo_path'),
+            'theme' => \App\Support\Brand::siteTheme(),
+            'width' => \App\Support\Brand::siteWidth(),
+            'widths' => \App\Support\Brand::WIDTH_NAMES,
+            'themes' => \App\Support\Brand::THEME_NAMES,
+            'bannerPath' => Setting::get('banner_path'),
             'registrationMode' => \App\Support\Registration::mode(),
             'require2fa' => Setting::get('admin_require_2fa') === '1',
             'skipObfuscated' => Setting::get('skip_obfuscated') === '1',
@@ -29,10 +34,17 @@ class SettingsController extends Controller
             'logo' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:1024|dimensions:max_width=2000,max_height=2000',
             'remove_logo' => 'nullable|boolean',
             'registration_mode' => 'nullable|in:' . implode(',', array_keys(\App\Support\Registration::MODES)),
+            'theme' => 'nullable|in:' . implode(',', \App\Support\Brand::THEMES),
+            'layout_width' => 'nullable|in:' . implode(',', \App\Support\Brand::WIDTHS),
+            'banner' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:4096|dimensions:max_width=4000,max_height=1600',
+            'remove_banner' => 'nullable|boolean',
         ], [
             'logo.mimes' => 'Erlaubt sind PNG, JPG oder WebP (kein SVG).',
             'logo.max' => 'Das Logo darf höchstens 1 MB groß sein.',
             'logo.dimensions' => 'Das Logo darf höchstens 2000 x 2000 Pixel groß sein.',
+            'banner.mimes' => 'Erlaubt sind PNG, JPG oder WebP (kein SVG).',
+            'banner.max' => 'Das Banner darf höchstens 4 MB groß sein.',
+            'banner.dimensions' => 'Das Banner darf höchstens 4000 x 1600 Pixel groß sein.',
         ]);
 
         if ($request->boolean('admin_require_2fa') && !$request->user()->hasTwoFactor()) {
@@ -40,7 +52,7 @@ class SettingsController extends Controller
         }
         Setting::put('site_name', trim($data['site_name']));
         Setting::put('admin_require_2fa', $request->boolean('admin_require_2fa') ? '1' : null);
-        // BETA: verschleierte Releases nicht speichern. Beim Einschalten Zähler neu starten, Ausschalten = Verhalten wie vorher.
+        // Verschleierte Releases nicht speichern. Beim Einschalten Zähler neu starten, Ausschalten = Verhalten wie vorher.
         $skip = $request->boolean('skip_obfuscated');
         if ($skip && Setting::get('skip_obfuscated') !== '1') {
             \Illuminate\Support\Facades\Cache::forever('skip_obfuscated.count', 0);
@@ -52,6 +64,26 @@ class SettingsController extends Controller
         }
         if (!empty($data['registration_mode'])) {
             Setting::put('registration_mode', $data['registration_mode']);
+        }
+        if (!empty($data['theme'])) {
+            Setting::put('theme', $data['theme']);
+        }
+        if (!empty($data['layout_width'])) {
+            Setting::put('layout_width', $data['layout_width']);
+        }
+
+        // Eigenes Banner über dem Menü; ohne eigenes zeigt Ragnarök das mitgelieferte
+        $altesBanner = Setting::get('banner_path');
+        if ($request->hasFile('banner')) {
+            $ext = $request->file('banner')->extension();
+            $pfad = $request->file('banner')->storeAs('branding', 'banner-' . time() . '.' . $ext, 'public');
+            Setting::put('banner_path', $pfad);
+            if ($altesBanner) {
+                Storage::disk('public')->delete($altesBanner);
+            }
+        } elseif ($request->boolean('remove_banner') && $altesBanner) {
+            Storage::disk('public')->delete($altesBanner);
+            Setting::put('banner_path', null);
         }
 
         $old = Setting::get('logo_path');

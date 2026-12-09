@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.19.0" src="https://img.shields.io/badge/version-1.19.0-f59e0b">
+  <img alt="Version 1.20.0" src="https://img.shields.io/badge/version-1.20.0-f59e0b">
   <img alt="PHP 8.5" src="https://img.shields.io/badge/PHP-8.5-777bb4">
   <img alt="Laravel" src="https://img.shields.io/badge/Laravel-12%20%7C%2013-ff2d20">
   <img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu-24.04%20LTS-e95420">
@@ -61,13 +61,6 @@ Die Oberfläche ist auf Deutsch.
 - Überwachung mit Warn-Mails (Crawler steht, IRC getrennt, Platte voll, Sicherung fehlt) und Log-Ansicht
 - Meldungen der User bearbeiten, `indexer:status` zeigt alles auf einen Blick
 - Verbindungstest zum Usenet-Provider mit verständlichen Fehlermeldungen
-
-## BETA (noch im Test)
-
-Diese Funktionen sind neu und werden noch getestet. Sie bleiben hier aufgeführt, bis sie freigegeben sind.
-
-- **Verschleierte Releases nicht speichern** (seit 1.17.0): Admin > Einstellungen. Der Crawler überspringt neue Releases ohne echten Namen.
-  Datenbank, Aufräumen und Sicherung bleiben dadurch klein. Zurücksetzen: Haken entfernen und speichern. Übersprungenes holt "Neu einlesen" einer Gruppe nach.
 
 ## Screenshots
 
@@ -130,6 +123,8 @@ cd /tmp && rm -rf dsi && git clone -q https://github.com/DrStr4nge-source/drstr4
 ```
 
 Den Stand von `main` (ungetestet) gibt es mit `UPDATE_VERSION=main`.
+
+Zurück auf eine frühere Version: `sudo bash zuruecksetzen.sh` (ohne Angabe die vorige, mit Rückfrage). Daten bleiben.
 
 Die ausführliche Anleitung mit manueller Installation, allen Einstellungen und Fehlersuche steht in
 **[docs/ANLEITUNG.md](docs/ANLEITUNG.md)**.

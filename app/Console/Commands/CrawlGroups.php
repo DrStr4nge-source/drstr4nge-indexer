@@ -6,6 +6,7 @@ use App\Services\Backfill;
 use App\Services\Nntp;
 use App\Services\NntpConnectionLost;
 use App\Services\ReleaseBuilder;
+use App\Support\BackfillPlan;
 use App\Support\CrawlLock;
 use App\Support\ProcessPool;
 use Illuminate\Console\Command;
@@ -16,6 +17,8 @@ class CrawlGroups extends Command
         {--batch=20000 : Artikel pro Abruf}
         {--group= : Nur diese Gruppe (ID oder Name)}
         {--connections= : Gleichzeitige Verbindungen (Standard: NNTP_CONNECTIONS)}
+        {--helper : Nur Rückstand nachholen, zusätzlich zum Hauptprozess der Gruppe (startet der Crawl selbst)}
+        {--minutes= : So lange je Gruppe alte Artikel nachholen (Standard: INDEXER_CRAWL_MINUTES, 0 = ohne Grenze)}
         {--unlock : hängende Sperren eines abgestürzten Crawls lösen und beenden}';
     protected $description = 'Holt neue Header aller aktiven Newsgroups und baut Releases (mehrere Gruppen parallel)';
 
@@ -52,7 +55,7 @@ class CrawlGroups extends Command
         try {
             $connections = max(1, (int) ($this->option('connections') ?: config('indexer.nntp.connections', 1)));
             if (!$only && $connections > 1 && $groups->count() > 1) {
-                return $this->parallel($groups->all(), min($connections, $groups->count()));
+                return $this->parallel($groups->all(), $connections);
             }
             return $this->crawl($nntp, $builder, $groups->all());
         } finally {
@@ -60,14 +63,27 @@ class CrawlGroups extends Command
         }
     }
 
-    /** Jede Gruppe in einem eigenen Prozess mit eigener Verbindung, höchstens $n gleichzeitig. */
-    private function parallel(array $groups, int $n): int
+    /**
+     * Jede Gruppe in einem eigenen Prozess mit eigener Verbindung. Bleiben Verbindungen frei,
+     * helfen zusätzliche Prozesse beim Nachholen in den Gruppen mit dem größten Rückstand.
+     */
+    private function parallel(array $groups, int $connections): int
     {
-        $this->info(sprintf('Crawle %d Gruppen mit %d Verbindungen gleichzeitig.', count($groups), $n));
-        $jobs = [];
+        $base = [PHP_BINARY, base_path('artisan'), 'indexer:crawl', '--batch=' . (int) $this->option('batch'), '--minutes=' . $this->minutes()];
+        $jobs = $open = $names = [];
         foreach ($groups as $g) {
-            $jobs[$g->name] = [PHP_BINARY, base_path('artisan'), 'indexer:crawl', '--group=' . $g->id, '--batch=' . (int) $this->option('batch')];
+            $jobs[$g->name] = [...$base, '--group=' . $g->id];
+            $open[$g->id] = $g->backfillOpen();
+            $names[$g->id] = $g->name;
         }
+        $spare = min($connections - count($groups), (int) config('indexer.crawl_helpers', 8));
+        foreach (BackfillPlan::helpers($open, max(0, $spare), max(1, (int) config('indexer.crawl_helpers_per_group', 5))) as $id => $count) {
+            for ($i = 1; $i <= $count; $i++) {
+                $jobs["{$names[$id]} Helfer $i"] = [...$base, '--group=' . $id, '--helper'];
+            }
+        }
+        $n = min($connections, count($jobs));
+        $this->info(sprintf('Crawle %d Gruppen mit %d Verbindungen gleichzeitig%s.', count($groups), $n, count($jobs) > count($groups) ? ' (' . (count($jobs) - count($groups)) . ' Helfer fürs Nachholen)' : ''));
         $codes = ProcessPool::run($jobs, $n, function (string $name, string $line, bool $isError) {
             $isError ? $this->error("[$name] $line") : $this->line("[$name] $line");
         }, base_path());
@@ -120,48 +136,171 @@ class CrawlGroups extends Command
             return self::FAILURE;
         }
         $batch = max(1000, (int) $this->option('batch'));
+        $helper = (bool) $this->option('helper');
         $ok = true;
+        $this->listenForStop();
 
         foreach ($groups as $g) {
-            $lock = CrawlLock::group((int) $g->id);
-            if (!$lock) {
+            // Helfer lesen nur Rückstand und laufen neben dem Hauptprozess der Gruppe
+            $lock = $helper ? null : CrawlLock::group((int) $g->id);
+            if (!$helper && !$lock) {
                 $this->warn("{$g->name}: wird gerade schon gelesen, übersprungen");
                 continue;
             }
             try {
-                [$low, $high] = $this->retry($nntp, null, fn () => $nntp->group($g->name));
-                $start = $g->last_article > 0
-                    ? max($g->last_article + 1, $low)
-                    : $this->firstStart($nntp, $g->name, $low, $high, isset($g->backfill_days) ? (int) $g->backfill_days : null);
-                if ($start > $high) {
-                    $this->info("{$g->name}: nichts Neues");
-                }
-                while ($start <= $high) {
-                    $end = min($start + $batch - 1, $high);
-                    $rows = $this->retry($nntp, $g->name, fn () => $nntp->xover($start, $end));
-                    $n = $builder->ingest($g, $rows);
-                    // Im Admin "Neu einlesen" gedrückt, während diese Gruppe läuft: aufhören, beim nächsten Crawl neu starten
-                    if ($g->last_article > 0 && (int) Newsgroup::whereKey($g->id)->value('last_article') === 0) {
-                        $this->info("{$g->name}: im Admin auf neu einlesen gesetzt, startet beim nächsten Crawl neu");
-                        break;
-                    }
-                    $g->update(['last_article' => $end]);
-                    CrawlLock::progress((int) $g->id, $g->name, $end, $high);
-                    $this->info("{$g->name}: $start-$end ($n Releases aktualisiert)");
-                    $start = $end + 1;
-                }
+                $this->crawlGroup($nntp, $builder, $g, $batch, $helper);
             } catch (\RuntimeException $e) {
                 // Eine kaputte Gruppe stoppt nicht die anderen
                 $this->error("{$g->name}: " . $e->getMessage());
                 \Illuminate\Support\Facades\Log::warning("Crawler: {$g->name}: " . $e->getMessage());
                 $ok = false;
             } finally {
-                CrawlLock::done((int) $g->id);
-                $lock->release();
+                if (!$helper) {
+                    CrawlLock::done((int) $g->id);
+                }
+                $lock?->release();
             }
         }
         $nntp->close();
         return $ok ? self::SUCCESS : self::FAILURE;
+    }
+
+    /** Minuten, die je Gruppe und Lauf fürs Nachholen alter Artikel bleiben (0 = ohne Grenze) */
+    private function minutes(): int
+    {
+        $m = $this->option('minutes');
+        return max(0, (int) ($m !== null && $m !== '' ? $m : config('indexer.crawl_minutes', 8)));
+    }
+
+    /** Wird der Prozess beendet (Update, Neustart), hört er nach dem laufenden Block sauber auf. */
+    private bool $stop = false;
+
+    private function listenForStop(): void
+    {
+        if (!function_exists('pcntl_async_signals')) {
+            return;
+        }
+        pcntl_async_signals(true);
+        foreach ([SIGTERM, SIGINT, SIGHUP] as $sig) {
+            pcntl_signal($sig, function () {
+                $this->stop = true;
+            });
+        }
+    }
+
+    /**
+     * Liest eine Gruppe: zuerst das Neueste, danach den gemerkten Rückstand (neueste Artikel zuerst).
+     * So erscheinen frische Releases sofort, auch wenn eine Gruppe noch Monate nachzuholen hat,
+     * und kein Lauf dauert viel länger als die erlaubten Minuten.
+     */
+    private function crawlGroup(Nntp $nntp, ReleaseBuilder $builder, Newsgroup $g, int $batch, bool $helper = false): void
+    {
+        $head = max($batch, (int) config('indexer.crawl_head', 200000));
+        $minutes = $this->minutes();
+        $budget = self::$budgetSeconds ?? ($minutes > 0 ? $minutes * 60 : null);
+        $deadline = $budget !== null ? time() + $budget : null;
+        $fmt = fn (int $n) => number_format($n, 0, ',', '.');
+
+        [$low, $high] = $this->retry($nntp, null, fn () => $nntp->group($g->name));
+        if (!$helper) {
+            $wasReset = !($g->last_article > 0);
+            if ($wasReset) {
+                $g->clearBackfill();
+            }
+            $start = $wasReset
+                ? $this->firstStart($nntp, $g->name, $low, $high, isset($g->backfill_days) ? (int) $g->backfill_days : null)
+                : max($g->last_article + 1, $low);
+
+            // Großer Rückstand: nur das Neueste jetzt lesen, den Rest merken und danach nachholen
+            if ($high - $start + 1 > $head) {
+                $cut = $high - $head;
+                $g->pushBackfill($start, $cut);
+                $g->last_article = $cut;
+                $this->info(sprintf('%s: %s Artikel Rückstand gemerkt, lese zuerst die neuesten %s', $g->name, $fmt($cut - $start + 1), $fmt($head)));
+                $start = $cut + 1;
+            }
+
+            if ($start > $high) {
+                $this->info("{$g->name}: nichts Neues");
+            }
+            $builder->lookAhead = false;
+            while ($start <= $high) {
+                $end = min($start + $batch - 1, $high);
+                $rows = $this->retry($nntp, $g->name, fn () => $nntp->xover($start, $end));
+                $n = $builder->ingest($g, $rows);
+                if ($this->resetInAdmin($g)) {
+                    return;
+                }
+                $g->update(['last_article' => $end]);
+                CrawlLock::progress((int) $g->id, $g->name, $end, $high);
+                $this->info("{$g->name}: $start-$end ($n Releases aktualisiert)");
+                $start = $end + 1;
+                if ($this->stop) {
+                    return;
+                }
+            }
+        }
+
+        // Rollendes Fenster: Der Rückstand reicht nie weiter zurück als die Backfill-Tage der Gruppe.
+        // Alles Ältere fällt weg, statt sich für immer anzusammeln.
+        // Ohne Tagesangabe gibt es keine Grenze: firstStart() liefert dann "die neuesten
+        // INDEXER_BACKFILL Artikel" - eine Anzahl, gemessen am ständig wachsenden $high. Als
+        // Untergrenze benutzt hätte das den gemerkten Rückstand nach einem Tag Zuwachs
+        // stillschweigend weggeworfen (Millionen Artikel, nie gelesen).
+        $grenze = $low;
+        $tage = $g->backfillDays();
+        if (config('indexer.backfill_rolling') && $tage > 0 && $g->backfillOpen() > 0) {
+            $grenze = max($low, $this->firstStart($nntp, $g->name, $low, $high, $tage));
+            if ($grenze > $low) {
+                $this->info(sprintf('%s: Rückstand beginnt bei Artikel %s (älteres fällt weg)', $g->name, $fmt($grenze)));
+            }
+        }
+
+        // Rückstand nachholen: jüngstes Stück zuerst, darin blockweise von neu nach alt.
+        // Mehrere Prozesse (Hauptprozess und Helfer) holen sich jeweils ein eigenes Stück.
+        $key = (string) getmypid();
+        $chunk = max($batch, (int) config('indexer.crawl_chunk', 500000));
+        $builder->lookAhead = true;
+        try {
+            while (!$this->stop && ($deadline === null || time() < $deadline)) {
+                $piece = $g->claimBackfill($key, $chunk, $grenze, fn (string $pid) => CrawlLock::alive((int) $pid));
+                if (!$piece) {
+                    break;
+                }
+                [$lo, $hi] = $piece;
+                while ($hi >= $lo) {
+                    $from = max($lo, $hi - $batch + 1);
+                    $rows = $this->retry($nntp, $g->name, fn () => $nntp->xover($from, $hi));
+                    $n = $builder->ingest($g, $rows);
+                    $open = $g->progressBackfill($key, $lo, $from - 1);
+                    if ($open === null) {
+                        $this->info("{$g->name}: im Admin auf neu einlesen gesetzt, startet beim nächsten Crawl neu");
+                        return;
+                    }
+                    if (!$helper) {
+                        CrawlLock::progress((int) $g->id, $g->name, $from, $high);
+                    }
+                    $this->info(sprintf('%s: nachgeholt %d-%d (%d Releases aktualisiert, noch %s Artikel offen)', $g->name, $from, $hi, $n, $fmt($open)));
+                    $hi = $from - 1;
+                    if ($this->stop || ($deadline !== null && time() >= $deadline)) {
+                        break;
+                    }
+                }
+            }
+        } finally {
+            $builder->lookAhead = false;
+            $g->releaseBackfill($key);
+        }
+    }
+
+    /** Im Admin "Neu einlesen" gedrückt, während diese Gruppe läuft: aufhören, beim nächsten Crawl neu starten */
+    private function resetInAdmin(Newsgroup $g): bool
+    {
+        if ($g->last_article > 0 && (int) Newsgroup::whereKey($g->id)->value('last_article') === 0) {
+            $this->info("{$g->name}: im Admin auf neu einlesen gesetzt, startet beim nächsten Crawl neu");
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -197,4 +336,7 @@ class CrawlGroups extends Command
 
     /** Sekunden Pause vor dem 1. Neuverbinden (2. Versuch doppelt, 3. dreifach). In Tests 0. */
     public static int $retryPause = 5;
+
+    /** Nur für Tests: Zeit fürs Nachholen in Sekunden statt der Minuten-Einstellung. */
+    public static ?int $budgetSeconds = null;
 }

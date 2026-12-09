@@ -92,7 +92,9 @@ class NewznabController extends Controller
                 . ($m->coverUrl() ? '<newznab:attr name="coverurl" value="' . \App\Support\Xml::esc($m->coverUrl()) . '"/>' : '') : '';
             $url = \App\Support\Xml::esc(url('/api') . '?t=get&id=' . $r->guid . '&apikey=' . $user->api_key);
             $items .= '<item><title>' . \App\Support\Xml::esc($r->name) . '</title><guid isPermaLink="false">' . $r->guid . '</guid>'
-                . '<link>' . $url . '</link><pubDate>' . ($r->posted_at ?? $r->created_at)->toRssString() . '</pubDate>'
+                . '<link>' . $url . '</link>'
+                // Info-Link: Sonarr/Radarr machen damit den Titel in der interaktiven Suche anklickbar (Titelseite, sonst Suche nach dem Namen)
+                . '<comments>' . \App\Support\Xml::esc($r->media_id ? route('title', $r->media_id) : route('browse', ['q' => $r->name])) . '</comments><pubDate>' . ($r->posted_at ?? $r->created_at)->toRssString() . '</pubDate>'
                 . '<category>' . \App\Support\Xml::esc(Categories::name($r->category_id)) . '</category>'
                 . '<enclosure url="' . $url . '" length="' . $r->size . '" type="application/x-nzb"/>'
                 . '<newznab:attr name="category" value="' . Categories::parent($r->category_id) . '"/>'

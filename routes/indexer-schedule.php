@@ -3,9 +3,10 @@
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('indexer:crawl')->everyTenMinutes()->withoutOverlapping(120)
+// Jede Minute: läuft schon ein Crawl, passiert nichts. So folgt Lauf auf Lauf ohne Leerlauf.
+Schedule::command('indexer:crawl')->everyMinute()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.crawl', time()));
-Schedule::command('indexer:inspect')->everyFifteenMinutes()->withoutOverlapping(120)
+Schedule::command('indexer:inspect')->everyFiveMinutes()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.inspect', time()));
 Schedule::command('indexer:metadata')->everyThirtyMinutes()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.metadata', time()));
@@ -17,6 +18,7 @@ Schedule::command('indexer:pre-deobfuscate')->everyThirtyMinutes()->withoutOverl
     ->after(fn () => Cache::forever('schedule.last.pre-deobfuscate', time()));
 Schedule::command('indexer:recategorize --if-changed')->everyTenMinutes()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.recategorize', time()));
+Schedule::command('indexer:cleanup --nur-klein')->hourly()->withoutOverlapping(55);
 Schedule::command('indexer:cleanup')->dailyAt('04:00')->timezone(config('indexer.timezone'))
     ->withoutOverlapping(2880) // nie zwei Aufräum-Läufe gleichzeitig (Sperre höchstens 2 Tage)
     ->after(fn () => Cache::forever('schedule.last.cleanup', time()));
@@ -34,3 +36,4 @@ if (config('indexer.manticore.enabled')) {
     Schedule::command('indexer:search-index')->weeklyOn(1, '05:00')->timezone(config('indexer.timezone'))
     ->after(fn () => Cache::forever('schedule.last.search-index', time()));
 }
+

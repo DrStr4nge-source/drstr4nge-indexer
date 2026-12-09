@@ -29,12 +29,19 @@ class FetchMetadata extends Command
         if (!CoverImage::supported()) {
             $this->warn('PHP-GD ohne WebP-Unterstützung: Metadaten werden geholt, aber keine Cover gespeichert.');
         }
-        if ($this->option('retry')) {
+        // Nach einem Update mit besserer Titel-Erkennung: nicht gefundene einmal von selbst erneut prüfen
+        $neueRegeln = (int) Cache::get('titleparser.version') !== TitleParser::VERSION;
+        if ($this->option('retry') || $neueRegeln) {
+            if ($neueRegeln) {
+                $this->info('Titel-Erkennung wurde verbessert: ungefundene Releases werden erneut geprüft.');
+                Cache::forever('titleparser.version', TitleParser::VERSION);
+            }
             Release::where('meta_checked', true)->whereNull('media_id')->update(['meta_checked' => false]);
         }
 
         $todo = Release::visible()->where('meta_checked', false)
             ->where(fn ($q) => $q->whereBetween('category_id', [2000, 2999])->orWhereBetween('category_id', [5000, 5999]))
+            ->where('category_id', '!=', 5060)   // Sport-Übertragungen: kein Film- oder Serientitel dahinter
             ->orderByDesc('id')->limit((int) $this->option('limit'))->get();
 
         $linked = $missed = 0;
@@ -48,7 +55,7 @@ class FetchMetadata extends Command
 
             try {
                 $mediaId = Cache::get($key);
-                if ($mediaId === null || ($mediaId === 0 && $this->option('retry'))) { // --retry ignoriert gemerkte Fehlschläge
+                if ($mediaId === null || ($mediaId === 0 && ($this->option('retry') || $neueRegeln))) { // gemerkte Fehlschläge ignorieren
                     $found = $provider->find($p);
                     $media = $found ? $this->store($found, $provider instanceof RefreshableProvider) : null;
                     $mediaId = $media?->id ?? 0; // 0 = bekannter Fehlschlag

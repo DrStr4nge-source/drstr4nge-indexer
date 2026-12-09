@@ -23,7 +23,9 @@ class Totp
     public static function verify(string $secret, string $code, ?int $lastStep = null, ?int $time = null): ?int
     {
         $code = preg_replace('/\s+/', '', $code);
-        if (!preg_match('/^\d{6}$/', $code)) {
+        // Ohne Schlüssel darf nichts gelten: unbase32('') ergibt einen leeren HMAC-Schlüssel, und
+        // damit liesse sich ein berechenbarer Code gegen ein Konto ohne 2FA-Schlüssel durchbringen.
+        if ($secret === '' || !preg_match('/^\d{6}$/', $code)) {
             return null;
         }
         $now = intdiv($time ?? time(), 30);

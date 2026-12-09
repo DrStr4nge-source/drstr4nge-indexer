@@ -8,18 +8,59 @@ use Illuminate\Console\Command;
 
 class CleanupReleases extends Command
 {
-    protected $signature = 'indexer:cleanup';
+    protected $signature = 'indexer:cleanup {--nur-klein : nur die kleinen verschleierten Releases wegräumen (läuft stündlich)}';
     protected $description = 'Löscht alte, unvollständige, verschleierte, passwortgeschützte und Spam-Releases sowie alte Logs';
 
     public function handle(): int
     {
         $min = config('indexer.min_completion');
 
+        // Kleine verschleierte Releases: In Gruppen mit verschleierten Posts kommen davon Zehntausende pro Stunde.
+        // Ein Film sind sie nie, einen Namen bekommen sie nie. Deshalb gehen sie nach Stunden weg, nicht erst nach Tagen.
+        $kleinMb = (int) config('indexer.delete_obfuscated_small_mb');
+        $kleinStd = max(1, (int) config('indexer.delete_obfuscated_small_hours'));
+        $klein = $kleinMb > 0
+            ? $this->purge(Release::where('obfuscated', true)->where('locked', false)
+                ->where('size', '<', $kleinMb * 1024 * 1024)
+                ->where('created_at', '<', now()->subHours($kleinStd)), 'klein und verschleiert')
+            : 0;
+        if ($this->option('nur-klein')) {
+            $satz = "$klein kleine verschleierte Releases gelöscht.";
+            $this->info($satz);
+            $this->protokoll($satz);
+            // Stündlich festhalten, wie viele Releases in den Index gekommen und herausgefallen sind.
+            // Ohne das ist später nicht nachvollziehbar, warum der Index geschrumpft ist.
+            if ($bericht = \App\Services\Search\ReleaseIndex::bewegungsberichtUndReset()) {
+                $this->info($bericht);
+                $this->protokoll($bericht);
+            }
+            return self::SUCCESS;
+        }
+
         $old = $this->purge(Release::where('posted_at', '<', now()->subDays(config('indexer.retention_days'))), 'alt');
         $incomplete = $this->purge(Release::where('completion', '<', $min)->where('locked', false)
             ->where('updated_at', '<', now()->subDays(max(1, (int) config('indexer.delete_incomplete_days')))), 'unvollständig');
         $spam = $this->purge(Release::where('status', 'spam')->where('locked', false)
             ->where('updated_at', '<', now()->subDays(max(1, (int) config('indexer.delete_spam_days')))), 'Spam');
+
+        // Fertige Releases unter der Mindestgröße ihrer Kategorie (Admin > Mindestgrößen), auch alte von vor der Regel.
+        // Von Hand freigegebene bleiben. Ein Durchgang je Grenze, Kategorien mit gleicher Grenze zusammen.
+        $small = 0;
+        $global = (int) config('indexer.min_size');
+        $byLimit = [];
+        foreach (array_keys((array) config('indexer.categories')) as $cat) {
+            $limit = \App\Services\Classifier::minSize((int) $cat);
+            if ($limit > $global) {
+                $byLimit[$limit][] = (int) $cat;
+            }
+        }
+        foreach ($byLimit as $limit => $cats) {
+            $small += $this->purge(Release::whereIn('category_id', $cats)
+                ->where('size', '<', $limit)
+                ->where('completion', '>=', $min)->where('locked', false)
+                // Upload-Zeit (posted_at): updated_at ändern Metadaten-/PreDB-Abgleich ständig, created_at ist beim Backfill ganz frisch
+                ->where('posted_at', '<', now()->subHours(max(1, (int) config('indexer.delete_small_hours')))), 'zu klein');
+        }
 
         // Verschleierte, die auch nach X Tagen keinen echten Namen bekommen haben (0 = aus)
         $obfDays = (int) config('indexer.delete_obfuscated_days');
@@ -35,8 +76,25 @@ class CleanupReleases extends Command
         $dl = Download::where('created_at', '<', now()->subDays(90))->delete();
         $pay = Payment::where('status', 'pending')->where('created_at', '<', now()->subDays(30))->delete();
 
-        $this->info("Gelöscht: $old alt, $incomplete unvollständig, $spam Spam, $obf verschleiert, $pw mit Passwort, $dl Download-Einträge, $pay offene Zahlungen.");
+        $satz = "Gelöscht: $old alt, $incomplete unvollständig, $spam Spam, $small zu klein, $obf verschleiert, $pw mit Passwort, $klein klein und verschleiert, $dl Download-Einträge, $pay offene Zahlungen.";
+        $this->info($satz);
+        $this->protokoll($satz);
+        if ($bericht = \App\Services\Search\ReleaseIndex::bewegungsberichtUndReset()) {
+            $this->info($bericht);
+            $this->protokoll($bericht);
+        }
         return self::SUCCESS;
+    }
+
+    /**
+     * Schreibt die Zusammenfassung zusätzlich ins Log.
+     *
+     * $this->info() geht nur auf die Konsole. Im Zeitplan wird diese Ausgabe verworfen, deshalb liess
+     * sich bisher nicht nachsehen, was eine Aufräumrunde weggeräumt hat ("grep Gelöscht:" fand nichts).
+     */
+    private function protokoll(string $satz): void
+    {
+        \Illuminate\Support\Facades\Log::info('Aufräumen: ' . $satz);
     }
 
     /**

@@ -155,8 +155,10 @@ class IrcClient
         $this->lastData = time();
         $this->pinged = false;
         $line = rtrim($line, "\r\n");
-        if (str_starts_with($line, 'PING')) {
-            $this->send('PONG' . substr($line, 4));
+        // Manche Server stellen ihren Namen vor den PING (":irc.server PING :abc"). Ohne das
+        // Vorsatz-Muster blieb die Antwort aus und der Server trennte nach dem Zeitlimit.
+        if (preg_match('/^(?::\S+ )?PING\b(.*)$/i', $line, $m)) {
+            $this->send('PONG' . ($m[1] !== '' ? $m[1] : ' :' . ($this->cfg['server'] ?? '')));
             return null;
         }
         return $line;
