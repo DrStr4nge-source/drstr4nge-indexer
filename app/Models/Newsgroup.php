@@ -9,8 +9,8 @@ class Newsgroup extends Model
 {
     use HasBackfill;
 
-    protected $fillable = ['name', 'active', 'last_article', 'backfill_days', 'backfill_ranges', 'backfill_claims'];
-    protected $casts = ['active' => 'boolean', 'backfill_days' => 'integer', 'backfill_ranges' => 'array', 'backfill_claims' => 'array'];
+    protected $fillable = ['name', 'active', 'last_article', 'backfill_days', 'backfill_ranges', 'backfill_claims', 'keep_obfuscated'];
+    protected $casts = ['active' => 'boolean', 'keep_obfuscated' => 'boolean', 'backfill_days' => 'integer', 'backfill_ranges' => 'array', 'backfill_claims' => 'array'];
 
     /** Backfill-Tage dieser Gruppe (eigener Wert oder der allgemeine) */
     public function backfillDays(): int

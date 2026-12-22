@@ -123,6 +123,15 @@ class AdminController extends Controller
             . ($group->backfill_days === null ? ' (allgemeiner Wert)' : '') . '. Gilt beim nächsten "Neu einlesen".');
     }
 
+    /** Ausnahme von "Verschleierte Releases nicht speichern" für eine einzelne Gruppe an- oder abschalten. */
+    public function obfuscatedGroup(Newsgroup $group)
+    {
+        $group->update(['keep_obfuscated' => !$group->keep_obfuscated]);
+        return back()->with('status', $group->name . ': verschleierte Releases werden ' . ($group->keep_obfuscated
+            ? 'jetzt gespeichert und geprüft. Was nach der Prüfung keinen Namen hat, räumt das Aufräumen wieder weg.'
+            : 'wieder übersprungen.'));
+    }
+
     public function toggleGroup(Newsgroup $group)
     {
         $group->update(['active' => !$group->active]);

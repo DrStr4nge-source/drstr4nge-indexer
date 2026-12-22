@@ -19,6 +19,8 @@ class IndexerTest extends TestCase
     {
         parent::setUp();
         RateLimiter::clear('api:1');
+        // Die Test-Releases sind wenige MB gross. Ohne das gelten sie als "zu klein für Serien" (120 MB).
+        config(['indexer.min_size_mb' => []]);
     }
 
     private function release(array $o = []): Release
@@ -173,6 +175,7 @@ class IndexerTest extends TestCase
         $this->assertTrue($r->fresh()->locked);
 
         $this->actingAs($admin)->post(route('admin.blacklist.store'), ['type' => 'poster', 'pattern' => 'bad*@*'])->assertRedirect();
+        config(['indexer.store_spam' => true]);         // sonst werden Blacklist-Treffer gar nicht erst gespeichert
         $g = Newsgroup::first();
         app(ReleaseBuilder::class)->ingest($g, [['1', 'Some.Show.S01E01 "s.rar" yEnc (1/1)', 'bad1@spam.net', 'Thu, 29 Oct 2026 12:00:00 +0000', '<b1>', '', 5_000_000, 1]]);
         $this->assertSame('spam', Release::where('poster', 'bad1@spam.net')->first()->status);
@@ -214,7 +217,7 @@ class IndexerTest extends TestCase
         }
 
         // 0 = abgeschaltet
-        config(['indexer.delete_obfuscated_days' => 0]);
+        config(['indexer.delete_obfuscated_days' => 0, 'indexer.delete_obfuscated_small_mb' => 0]);   // beide Regeln aus
         Release::where('id', $newObf->id)->update(['created_at' => now()->subDays(30)]);
         $this->artisan('indexer:cleanup')->assertSuccessful();
         $this->assertNotNull(Release::find($newObf->id));

@@ -147,7 +147,7 @@ class MetadataTest extends TestCase
         $m = Media::create(['type' => 'movie', 'tmdb_id' => 603, 'imdb_id' => 'tt0133093', 'title' => 'The Matrix', 'year' => 1999, 'cover' => 'covers/movie-603.webp']);
         $this->release('The.Matrix.1999.1080p.BluRay', 2040, $m->id);
         $this->actingAs($user)->get('/browse')->assertOk()
-            ->assertSee('covers/movie-603.webp', false)->assertSee('https://www.imdb.com/title/tt0133093/', false)->assertSee('TMDB');
+            ->assertSee('covers/movie-603.webp', false)->assertSee('TMDB');   // IMDb-Link steht seit der neuen Tabelle auf der Titelseite
     }
 }
 

@@ -16,7 +16,7 @@
             @if ($mode === 'invite')
                 <div>
                     <label class="tm-label" for="invite">Einladungscode</label>
-                    <input class="tm-input" id="invite" name="invite" value="{{ old('invite', $code) }}" placeholder="XXXX-XXXX-XXXX" required autocomplete="off" style="letter-spacing:.08em">
+                    <input class="tm-input" id="invite" name="invite" value="{{ $code !== '' ? $code : old('invite') }}" placeholder="XXXX-XXXX-XXXX" required autocomplete="off" style="letter-spacing:.08em">
                     @error('invite')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
                 </div>
             @endif

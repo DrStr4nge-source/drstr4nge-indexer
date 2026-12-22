@@ -107,6 +107,27 @@ class CrawlLock
         Cache::forget("crawl.progress.$id");
     }
 
+    /**
+     * Prozesse, die gerade Rückstand lesen: [Gruppen-ID => Anzahl]. Direkt aus der Prozessliste gelesen,
+     * nicht aus dem Zwischenspeicher: so stimmt die Zahl auch nach einem Absturz.
+     */
+    public static function backlogProcesses(): array
+    {
+        $out = [];
+        foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $file) {
+            $args = explode("\0", (string) @file_get_contents($file));
+            if (!in_array('indexer:crawl', $args, true) || !in_array('--helper', $args, true)) {
+                continue;
+            }
+            foreach ($args as $a) {
+                if (preg_match('/^--group=(\d+)$/', $a, $m)) {
+                    $out[(int) $m[1]] = ($out[(int) $m[1]] ?? 0) + 1;
+                }
+            }
+        }
+        return $out;
+    }
+
     /** Laufende Gruppen: [id => progress] */
     public static function running(iterable $ids): array
     {

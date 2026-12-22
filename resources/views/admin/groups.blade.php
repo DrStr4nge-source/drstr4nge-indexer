@@ -33,6 +33,7 @@
                             <td class="num">
                                 <div class="tm-form-row" style="justify-content:flex-end;flex-wrap:nowrap">
                                     <form method="POST" action="{{ route('admin.groups.toggle', $g) }}">@csrf<button class="tm-btn tm-btn-sm">{{ $g->active ? 'Pausieren' : 'Aktivieren' }}</button></form>
+                                    <form method="POST" action="{{ route('admin.groups.obfuscated', $g) }}">@csrf<button class="tm-btn tm-btn-sm" title="Ausnahme von der Einstellung &quot;Verschleierte Releases nicht speichern&quot;: In dieser Gruppe trotzdem speichern, damit PAR2 und PreDB den echten Namen liefern können. Was danach keinen Namen hat, wird wieder gelöscht.">{{ $g->keep_obfuscated ? 'Verschleierte: an' : 'Verschleierte: aus' }}</button></form>
                                     <form method="POST" action="{{ route('admin.groups.reset', $g) }}" onsubmit="return confirm('Diese Gruppe beim nächsten Crawl mit {{ $g->backfillDays() > 0 ? $g->backfillDays() . ' Tagen Backfill' : 'dem Backfill nach Anzahl' }} neu einlesen?')">@csrf<button class="tm-btn tm-btn-sm" title="Nach einem Update: Artikel noch einmal lesen">Neu einlesen</button></form>
                                     <form method="POST" action="{{ route('admin.groups.destroy', $g) }}" onsubmit="return confirm('Gruppe und alle Releases löschen?')">@csrf @method('DELETE')<button class="tm-btn tm-btn-sm tm-btn-danger">Löschen</button></form>
                                 </div>

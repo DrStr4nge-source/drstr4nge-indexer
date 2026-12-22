@@ -18,8 +18,9 @@ return [
     'crawl_head'         => (int) env('INDEXER_CRAWL_HEAD', 200000), // bei mehr Rückstand: erst so viele neueste Artikel lesen, Rest danach nachholen
     'backfill_rolling'   => (bool) env('INDEXER_BACKFILL_ROLLING', false), // Rückstand reicht nie weiter zurück als die Backfill-Tage der Gruppe: Älteres fällt weg
     'blind_posts'        => (bool) env('INDEXER_BLIND_POSTS', false), // Artikel ohne jede Betreff-Information (reiner Zufallstext) über den Absender zu einem Release zusammenfassen
+    'crawl_head_seconds' => (int) env('INDEXER_CRAWL_HEAD_SECONDS', 60), // so oft liest ein laufender Crawl das Neueste jeder Gruppe erneut
     'crawl_chunk'        => (int) env('INDEXER_CRAWL_CHUNK', 500000), // so viele Artikel Rückstand holt sich ein Prozess auf einmal
-    'crawl_helpers'      => (int) env('INDEXER_CRAWL_HELPERS', 8),    // zusätzliche Prozesse fürs Nachholen (nur freie Verbindungen: NNTP_CONNECTIONS minus Gruppen)
+    'crawl_helpers'      => (int) env('INDEXER_CRAWL_HELPERS', 8),    // Rückstand: höchstens Gruppen + so viele Prozesse gleichzeitig (und nie mehr als Verbindungen frei sind)
     'crawl_helpers_per_group' => (int) env('INDEXER_CRAWL_HELPERS_PER_GROUP', 5),
     'crawl_minutes'      => (int) env('INDEXER_CRAWL_MINUTES', 8),   // so lange je Gruppe und Lauf Rückstand nachholen (0 = ohne Grenze)
     'backfill_days'      => (int) env('INDEXER_BACKFILL_DAYS', 0),    // erster Crawl: so viele Tage zurück, 0 = INDEXER_BACKFILL nutzen

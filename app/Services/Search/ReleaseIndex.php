@@ -66,7 +66,11 @@ class ReleaseIndex
             return;
         }
         $now = self::indexable($r->getAttributes());
-        $before = !$r->wasRecentlyCreated && self::indexable($r->getOriginal());
+        // Beim Anlegen ist getOriginal() leer. Nicht wasRecentlyCreated fragen: das bleibt für dieselbe
+        // Instanz bis zum Prozessende wahr. Jedes weitere Speichern galt damit wieder als "neu" - der
+        // Crawler schickte bei jedem Nachtrag einen Upsert, und ein Release, das in derselben Runde
+        // Spam wurde, blieb als Geistertreffer im Suchindex stehen.
+        $before = $r->getOriginal() !== [] && self::indexable($r->getOriginal());
 
         self::zaehleBewegung($r, $before, $now);
 

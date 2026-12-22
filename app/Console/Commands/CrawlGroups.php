@@ -8,6 +8,7 @@ use App\Services\NntpConnectionLost;
 use App\Services\ReleaseBuilder;
 use App\Support\BackfillPlan;
 use App\Support\CrawlLock;
+use App\Support\CrawlPlan;
 use App\Support\ProcessPool;
 use Illuminate\Console\Command;
 
@@ -18,6 +19,7 @@ class CrawlGroups extends Command
         {--group= : Nur diese Gruppe (ID oder Name)}
         {--connections= : Gleichzeitige Verbindungen (Standard: NNTP_CONNECTIONS)}
         {--helper : Nur Rückstand nachholen, zusätzlich zum Hauptprozess der Gruppe (startet der Crawl selbst)}
+        {--head : Nur das Neueste lesen, den Rückstand anderen Prozessen überlassen (startet der Crawl selbst)}
         {--minutes= : So lange je Gruppe alte Artikel nachholen (Standard: INDEXER_CRAWL_MINUTES, 0 = ohne Grenze)}
         {--unlock : hängende Sperren eines abgestürzten Crawls lösen und beenden}';
     protected $description = 'Holt neue Header aller aktiven Newsgroups und baut Releases (mehrere Gruppen parallel)';
@@ -64,29 +66,84 @@ class CrawlGroups extends Command
     }
 
     /**
-     * Jede Gruppe in einem eigenen Prozess mit eigener Verbindung. Bleiben Verbindungen frei,
-     * helfen zusätzliche Prozesse beim Nachholen in den Gruppen mit dem größten Rückstand.
+     * Mehrere Gruppen gleichzeitig, in zwei Bahnen:
+     *
+     *  1. Das Neueste jeder Gruppe (--head). Das geht schnell und läuft während des ganzen Laufs
+     *     immer wieder, damit frische Releases nach Minuten im Index stehen.
+     *  2. Der Rückstand (--helper), verteilt auf die Gruppen mit dem meisten offenen Rest.
+     *
+     * Früher bekam jede Gruppe einen Prozess, der erst das Neueste und dann bis zu INDEXER_CRAWL_MINUTES
+     * lang Rückstand las. Zwei Folgen: Gab es nicht mehr Verbindungen als Gruppen, startete kein einziger
+     * Helfer und die letzten Gruppen warteten minutenlang auf eine freie Verbindung. Und das Neueste
+     * einer Gruppe kam nur einmal je Lauf dran, also alle acht bis neun Minuten.
      */
     private function parallel(array $groups, int $connections): int
     {
-        $base = [PHP_BINARY, base_path('artisan'), 'indexer:crawl', '--batch=' . (int) $this->option('batch'), '--minutes=' . $this->minutes()];
-        $jobs = $open = $names = [];
+        $php = [PHP_BINARY, base_path('artisan'), 'indexer:crawl', '--batch=' . (int) $this->option('batch')];
+        $byId = [];
         foreach ($groups as $g) {
-            $jobs[$g->name] = [...$base, '--group=' . $g->id];
-            $open[$g->id] = $g->backfillOpen();
-            $names[$g->id] = $g->name;
+            $byId[(int) $g->id] = $g->name;
         }
-        $spare = min($connections - count($groups), (int) config('indexer.crawl_helpers', 8));
-        foreach (BackfillPlan::helpers($open, max(0, $spare), max(1, (int) config('indexer.crawl_helpers_per_group', 5))) as $id => $count) {
-            for ($i = 1; $i <= $count; $i++) {
-                $jobs["{$names[$id]} Helfer $i"] = [...$base, '--group=' . $id, '--helper'];
+        $plan = CrawlPlan::lanes($connections, count($byId), (int) config('indexer.crawl_helpers', 8));
+        $perGroup = max(1, (int) config('indexer.crawl_helpers_per_group', 5)) + 1;   // +1: früher las der Hauptprozess mit
+        $pause = max(20, (int) config('indexer.crawl_head_seconds', 60));
+        $minutes = $this->minutes();
+
+        $round = 1;
+        $heads = function () use (&$round, $byId, $php): array {
+            $jobs = [];
+            foreach ($byId as $id => $name) {
+                $jobs[$round > 1 ? "$name #$round" : $name] = [...$php, '--group=' . $id, '--head'];
             }
-        }
-        $n = min($connections, count($jobs));
-        $this->info(sprintf('Crawle %d Gruppen mit %d Verbindungen gleichzeitig%s.', count($groups), $n, count($jobs) > count($groups) ? ' (' . (count($jobs) - count($groups)) . ' Helfer fürs Nachholen)' : ''));
-        $codes = ProcessPool::run($jobs, $n, function (string $name, string $line, bool $isError) {
+            $round++;
+            return $jobs;
+        };
+
+        $this->info(sprintf('Crawle %d Gruppen mit %d Verbindungen: das Neueste alle %d s, daneben bis zu %d Prozesse für den Rückstand.',
+            count($byId), $connections, $pause, $plan['backlog']));
+
+        $phase = 1;             // 1 = erste Runde Neuestes, 2 = Rückstand läuft, 3 = auslaufen lassen
+        $nextHeads = 0;
+        $isHelper = fn (string $n) => str_contains($n, ' Rückstand ');
+        $tick = function (array $running, array $queued) use (&$phase, &$nextHeads, $heads, $isHelper, $byId, $php, $plan, $perGroup, $pause, $minutes): array {
+            $busy = [...$running, ...$queued];
+            if ($phase === 1) {
+                if ($busy) {
+                    return [];
+                }
+                // Erst jetzt planen: Die erste Runde hat den Rückstand gerade neu vermessen.
+                $open = [];
+                foreach (Newsgroup::whereIn('id', array_keys($byId))->get() as $g) {
+                    $open[(int) $g->id] = $g->backfillOpen();
+                }
+                $jobs = [];
+                foreach (BackfillPlan::helpers($open, $plan['backlog'], $perGroup) as $id => $count) {
+                    for ($i = 1; $i <= $count; $i++) {
+                        $jobs["{$byId[$id]} Rückstand $i"] = [...$php, '--minutes=' . $minutes, '--group=' . $id, '--helper'];
+                    }
+                }
+                $phase = $jobs ? 2 : 3;
+                $nextHeads = time() + $pause;
+                return $jobs;
+            }
+            if ($phase === 2) {
+                if (!array_filter($busy, $isHelper)) {
+                    $phase = 3;                 // Rückstand für diesen Lauf fertig: nichts Neues mehr anfangen
+                    return [];
+                }
+                if (time() >= $nextHeads) {
+                    $nextHeads = time() + $pause;
+                    // Gruppen, deren letzte Runde noch läuft oder wartet, überspringen
+                    $laufend = array_map(fn (string $n) => preg_replace('/ #\d+$/', '', $n), array_filter($busy, fn ($n) => !$isHelper($n)));
+                    return array_filter($heads(), fn ($n) => !in_array(preg_replace('/ #\d+$/', '', $n), $laufend, true), ARRAY_FILTER_USE_KEY);
+                }
+            }
+            return [];
+        };
+
+        $codes = ProcessPool::run($heads(), $connections, function (string $name, string $line, bool $isError) {
             $isError ? $this->error("[$name] $line") : $this->line("[$name] $line");
-        }, base_path());
+        }, base_path(), $tick);
 
         $failed = array_keys(array_filter($codes, fn ($c) => $c !== 0));
         if ($failed) {
@@ -195,6 +252,7 @@ class CrawlGroups extends Command
      */
     private function crawlGroup(Nntp $nntp, ReleaseBuilder $builder, Newsgroup $g, int $batch, bool $helper = false): void
     {
+        $headOnly = !$helper && (bool) $this->option('head');
         $head = max($batch, (int) config('indexer.crawl_head', 200000));
         $minutes = $this->minutes();
         $budget = self::$budgetSeconds ?? ($minutes > 0 ? $minutes * 60 : null);
@@ -239,6 +297,10 @@ class CrawlGroups extends Command
                     return;
                 }
             }
+        }
+
+        if ($headOnly) {
+            return;             // den Rückstand lesen die Prozesse der zweiten Bahn
         }
 
         // Rollendes Fenster: Der Rückstand reicht nie weiter zurück als die Backfill-Tage der Gruppe.

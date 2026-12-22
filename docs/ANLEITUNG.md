@@ -372,7 +372,7 @@ Handy und Codes verloren: `php artisan indexer:2fa-reset deine@adresse`.
 
 ## Was drin ist
 - **Verbindungstest** (`indexer:test-nntp`): prüft Server, Login, Gruppe und Header-Abruf und erklärt Fehler auf Deutsch.
-- **Mehrere Verbindungen** (`NNTP_CONNECTIONS`, Standard 4): der Crawler arbeitet so viele Newsgroups gleichzeitig ab, jede mit eigener Verbindung. Eine einzelne Gruppe läuft immer über eine Verbindung. Einstellen auf höchstens Provider-Limit minus 2. Einmalig anders: `php artisan indexer:crawl --connections=8`, nur eine Gruppe: `--group=alt.binaries.xyz`.
+- **Mehrere Verbindungen** (`NNTP_CONNECTIONS`, Standard 4): Der Crawler arbeitet in zwei Bahnen. Ein Viertel der Verbindungen liest reihum das Neueste jeder Gruppe, jede Minute neu (`INDEXER_CRAWL_HEAD_SECONDS`). Der Rest holt Rückstand nach, verteilt auf die Gruppen mit dem meisten offenen Rest. Mehr Verbindungen bedeuten also direkt mehr Tempo beim Rückstand; die meisten Anbieter erlauben 20 bis 50. Einstellen auf höchstens Provider-Limit minus 2. Wie die Verbindungen gerade verteilt sind, zeigt `php artisan indexer:status`. Einmalig anders: `php artisan indexer:crawl --connections=8`, nur eine Gruppe: `--group=alt.binaries.xyz`.
 - **Crawler** (XOVER): baut Releases aus den Betreffzeilen, rechnet fehlende Dateien in die Vollständigkeit ein. Versteht klassische
   (`Name [01/20] - "datei.rar" yEnc (1/50)`) und abweichende Formate (`(7/8) - Description - "datei.rar" - 318 MB - yEnc (4/11)`):
   steht im Betreff nur ein Platzhalter, kommt der Name aus dem Dateinamen. Umlaute in Latin-1 werden nach UTF-8 umgewandelt.

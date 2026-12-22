@@ -10,16 +10,25 @@ class ProcessPool
     /**
      * @param array<string,string[]> $jobs Name => Befehl als Liste (z.B. [PHP_BINARY, 'artisan', ...])
      * @param callable(string $name, string $line, bool $isError):void $onLine
+     * @param (callable(string[] $running, string[] $queued):array<string,string[]>)|null $tick wird in jeder Runde
+     *        (etwa zehnmal je Sekunde) gefragt, ob neue Jobs dazukommen. Sie stellen sich hinten an.
+     *        Der Pool endet erst, wenn nichts mehr läuft, nichts wartet und $tick nichts mehr liefert.
      * @return array<string,int> Exit-Code je Job
      */
-    public static function run(array $jobs, int $max, callable $onLine, ?string $cwd = null): array
+    public static function run(array $jobs, int $max, callable $onLine, ?string $cwd = null, ?callable $tick = null): array
     {
         $max = max(1, $max);
         $queue = $jobs;
         $running = [];
         $codes = [];
 
-        while ($queue || $running) {
+        while (true) {
+            if ($tick && ($more = $tick(array_keys($running), array_keys($queue)))) {
+                $queue += $more;
+            }
+            if (!$queue && !$running) {
+                break;
+            }
             while ($queue && count($running) < $max) {
                 $name = array_key_first($queue);
                 $cmd = array_shift($queue);

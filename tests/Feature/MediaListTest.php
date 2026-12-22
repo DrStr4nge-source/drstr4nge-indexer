@@ -31,7 +31,7 @@ class MediaListTest extends TestCase
             'genres' => 'Krimi, Komödie', 'director' => 'Lars Kraume', 'actors' => 'Florian Lukas, Anna Fischer']);
         $this->rel($m, ['name' => 'Der.Koenig.von.Berlin.2017.GERMAN.1080p.WEB.h264']);
         foreach (range(1, 5) as $i) $this->rel($m, ['posted_at' => now()->subDays($i)]);
-        $show = Media::create(['type' => 'tv', 'source' => 'tmdb', 'source_id' => 2, 'title' => 'Nur Serie']);
+        $show = Media::create(['type' => 'tv', 'source' => 'tmdb', 'source_id' => 2, 'title' => 'Nur Serie', 'director' => 'Jemand']);
         $this->rel($show);
         $hidden = Media::create(['type' => 'movie', 'source' => 'tmdb', 'source_id' => 3, 'title' => 'Nur Spam']);
         $this->rel($hidden, ['status' => 'spam']);

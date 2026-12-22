@@ -23,13 +23,26 @@ class Status extends Command
         $running = CrawlLock::running($groups->pluck('id'));
 
         $this->line('<options=bold>Crawler</>');
+        $rueckstand = CrawlLock::backlogProcesses();
+        if ($rueckstand) {
+            $namen = $groups->pluck('name', 'id');
+            $this->line('  Rückstand: ' . array_sum($rueckstand) . ' Prozesse (' . implode(', ', array_map(
+                fn ($id, $n) => ($namen[$id] ?? "Gruppe $id") . " $n", array_keys($rueckstand), $rueckstand)) . ')');
+        }
         if ($running) {
             foreach ($running as $p) {
                 $this->line(sprintf('  läuft: %s bei Artikel %s von %s (seit %s, Prozess %d)', $p['name'],
                     number_format($p['at'], 0, ',', '.'), number_format($p['high'], 0, ',', '.'), $ago($p['started']), $p['pid']));
             }
         } else {
-            $this->line('  läuft gerade nicht. Letzter Lauf: ' . $ago(Cache::get('schedule.last.crawl')));
+            $this->line(($rueckstand ? '  Neuestes: wartet auf die nächste Runde.' : '  läuft gerade nicht.') . ' Letzter Lauf: ' . $ago(Cache::get('schedule.last.crawl')));
+        }
+        $verb = (int) config('indexer.nntp.connections', 1);
+        $aktiv = $groups->where('active', true)->count();
+        $bahnen = \App\Support\CrawlPlan::lanes($verb, max(1, $aktiv), (int) config('indexer.crawl_helpers', 8));
+        $this->line(sprintf('  Verbindungen: %d für %d aktive Gruppen (%d fürs Neueste, bis zu %d für den Rückstand)', $verb, $aktiv, $bahnen['heads'], $bahnen['backlog']));
+        if ($verb < 8) {
+            $this->line('  Tipp: Die meisten Anbieter erlauben 20 bis 50 Verbindungen. Mehr davon (NNTP_CONNECTIONS in der .env) holen den Rückstand schneller auf.');
         }
 
         $this->newLine();

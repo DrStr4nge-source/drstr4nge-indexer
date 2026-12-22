@@ -95,7 +95,9 @@ class ReleaseBuilder
         }
 
         // Admin > Einstellungen: neue verschleierte Releases gar nicht erst speichern
-        $skipObf = \App\Models\Setting::get('skip_obfuscated') === '1';
+        // ... ausser der Admin hat die Gruppe ausgenommen (Newsgroups > "Verschleierte speichern"):
+        // dort kommen die Namen erst über PAR2 oder die PreDB, und ohne Speichern gäbe es nichts zu prüfen.
+        $skipObf = \App\Models\Setting::get('skip_obfuscated') === '1' && !$group->keep_obfuscated;
         $skipped = $skippedSpam = 0;
         $storeSpam = (bool) config('indexer.store_spam');
         // Welche Releases des Blocks gibt es schon? Einmal chunkweise fragen statt einmal je Release.
@@ -158,7 +160,8 @@ class ReleaseBuilder
             $rel = null;
             try {
                 \Illuminate\Support\Facades\DB::transaction(function () use ($group, $guid, $d, $storeSpam, &$rel) {
-                    $rel = Release::where('guid', $guid)->lockForUpdate()->first() ?? Release::firstOrNew(['guid' => $guid]);
+                    // Nicht firstOrNew: das fragte bei jedem neuen Release ein zweites Mal nach, obwohl die Zeile darüber die Antwort schon hat
+                    $rel = Release::where('guid', $guid)->lockForUpdate()->first() ?? new Release(['guid' => $guid]);
                     $isNew = !$rel->exists;
 
                     $files = $isNew ? [] : $rel->files;

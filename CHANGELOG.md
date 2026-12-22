@@ -2,6 +2,60 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.37.1] – 2026-12-22
+
+Anlass: In `alt.binaries.hou` stehen bei anderen Indexern Dutzende neue Releases, hier nicht. Der Crawler ist es nicht – die Gruppe ist bis zum letzten Artikel gelesen. Die Releases werden absichtlich übersprungen: Sie sind verschleiert gepostet, und die Einstellung "Verschleierte Releases nicht speichern" ist an. Andere Indexer speichern sie und holen den echten Namen danach aus PAR2 oder der PreDB.
+
+- **Neu: Ausnahme je Gruppe.** Unter Admin > Newsgroups hat jede Gruppe den Knopf "Verschleierte: aus/an". Steht er auf "an", speichert der Crawler in dieser Gruppe auch verschleierte Releases, obwohl die allgemeine Einstellung sie überspringt. Die vorhandene Kette läuft dann von selbst: `indexer:inspect` liest den Namen aus der PAR2-Datei, `indexer:pre-deobfuscate` gleicht mit der PreDB ab, und was danach keinen Namen hat, löscht das Aufräumen wieder (unter 50 MB nach 6 Stunden, sonst nach 3 Tagen).
+- So bleibt die Datenbank klein: Die grossen Gruppen voller Datenmüll bleiben übersprungen, nur die Gruppen, auf die es ankommt, werden ausgenommen.
+- Bestehendes Verhalten ändert sich nicht, solange kein Knopf gedrückt wird.
+
+Eine kleine Datenbank-Wanderung (eine Spalte in `newsgroups`, wenige Zeilen, läuft sofort durch). Kein neuer .env-Eintrag.
+
+## [1.37.0] – 2026-12-20
+
+Zwei Dinge: Der Crawler ist umgebaut, damit neue Releases schneller im Index stehen. Und es gibt jetzt eine echte Testumgebung – alle 213 Tests laufen vor jeder Auslieferung wirklich durch, statt nur auf dem Papier.
+
+**Crawler in zwei Bahnen**
+
+Bisher bekam jede Gruppe einen Prozess, der erst das Neueste las und danach bis zu `INDEXER_CRAWL_MINUTES` lang Rückstand. Das hatte zwei Folgen:
+
+- Gab es nicht mehr Verbindungen als Gruppen (Standard: 4 Verbindungen), startete kein einziger Helfer, und die letzten Gruppen warteten minutenlang auf eine freie Verbindung.
+- Das Neueste einer Gruppe kam nur einmal je Lauf dran, also alle acht bis neun Minuten.
+
+Jetzt gibt es zwei getrennte Bahnen:
+
+- **Neuestes:** Ein Viertel der Verbindungen (mindestens eine) liest reihum das Neueste jeder Gruppe – und zwar während des ganzen Laufs immer wieder, alle 60 Sekunden (`INDEXER_CRAWL_HEAD_SECONDS`). Keine Gruppe wartet mehr hinter dem Rückstand einer anderen.
+- **Rückstand:** Alle übrigen Verbindungen holen nach, verteilt auf die Gruppen mit dem meisten offenen Rest. Auch mit vier Verbindungen und fünf Gruppen sind das drei Prozesse statt null.
+- `php artisan indexer:status` zeigt die Aufteilung ("4 Verbindungen für 5 aktive Gruppen: 1 fürs Neueste, bis zu 3 für den Rückstand") und die laufenden Rückstand-Prozesse je Gruppe. Die fehlten in der Anzeige bisher ganz.
+- Unter acht Verbindungen kommt dort ein Hinweis: Das Einlesen selbst ist nicht der Engpass (gemessen: rund 50.000 Artikel je Sekunde und Prozess), sondern das Herunterladen der Kopfzeilen. Mehr Verbindungen bedeuten direkt mehr Tempo.
+
+Geprüft mit einem nachgebauten Usenet-Server, fünf Gruppen mit laufend neuen Artikeln, MariaDB wie auf dem Server: Die Zahl der Verbindungen wird nie überschritten (4 und 12 getestet), kein Artikel wird doppelt oder gar nicht gelesen.
+
+**Behobene Fehler**
+
+- **Geistertreffer in der Suche.** `ReleaseIndex::sync()` hielt ein Release für "neu", solange dieselbe Instanz lebte (`wasRecentlyCreated` bleibt bis zum Prozessende wahr). Folge im Crawler: Jeder Nachtrag zu einem frisch angelegten Release ging noch einmal an Manticore, und ein Release, das in derselben Runde Spam wurde, blieb im Suchindex stehen. Auch die "Index-Bewegung" zählte solche Abgänge nicht.
+- Registrierung mit Einladungslink: Nach einem Fehlversuch stand im Feld der alte, falsche Code statt des Codes aus dem Link.
+- `ReleaseBuilder` fragte bei jedem neuen Release zweimal nach, ob es schon existiert.
+
+**Tests**
+
+- Sechs Tests waren veraltet (Mindestgröße 120 MB, "Spam nicht speichern", neue Release-Tabelle) und sind angepasst. Vier weitere haben den Geistertreffer-Fehler oben aufgedeckt.
+- Neu: Tests für die beiden Bahnen (jeder Artikel genau einmal), für die Aufteilung der Verbindungen und für das Nachreichen von Aufgaben.
+- **Die Tests brechen auf dem laufenden Server jetzt sofort ab.** Dort ist die Konfiguration zwischengespeichert, die Vorgaben aus `phpunit.xml` gelten dann nicht: Die Tests liefen gegen die echte Datenbank und blieben an den Sperren des Crawlers hängen (so am 09.12.). Passiert ist dabei nichts – jeder Test läuft in einer Transaktion, die zurückgerollt wird –, aber dorthin gehören sie nicht.
+
+Neuer .env-Eintrag: `INDEXER_CRAWL_HEAD_SECONDS=60` (kommt beim Update von selbst dazu). Keine Datenbank-Wanderung.
+
+## [1.36.2] – 2026-12-13
+
+Ein Ausfall von predb.me am 11.12. hat eine Schwäche sichtbar gemacht: `indexer:pre-fetch` lief alle fünf Minuten in die Zeitüberschreitung und meldete sich als Fehlschlag. Der Laravel-Zeitplan macht daraus eine Ausnahme samt Stapelabzug – und der sagt nichts über die Ursache, die steht eine Zeile darüber.
+
+- `indexer:pre-fetch` gibt keinen Fehler mehr zurück, wenn nur eine fremde Seite klemmt. Pre-Daten holen ist Beiwerk; dass predb.me oder predb.net gerade nicht antwortet, ist kein Fehlschlag des Befehls. Sichtbar bleibt es als Warnung im Log und im Admin unter "Pre zuletzt geholt".
+- Antwortet ein RSS-Feed dreimal nicht, wird er eine halbe Stunde übersprungen. Vorher wartete der Befehl alle fünf Minuten bis zu einer Minute auf eine tote Seite (20 s Zeitlimit, zwei Wiederholungen) und schrieb jedes Mal dieselbe Zeile ins Log.
+- "Pre zuletzt geholt" wird nur noch fortgeschrieben, wenn wirklich ein Feed geantwortet hat. Vorher stand im Admin "gerade geholt", obwohl nichts angekommen war.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
 ## [1.36.1] – 2026-12-09
 
 Nachtrag zu 1.36.0: der Befehl, der die alten kaputten Namen in der Datenbank reparieren kann.

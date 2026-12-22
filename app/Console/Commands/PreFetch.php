@@ -15,16 +15,24 @@ class PreFetch extends Command
     protected $signature = 'indexer:pre-fetch {--pages= : höchstens so viele Seiten neueste Einträge} {--lookup= : so viele Releases ohne Pre einzeln nachschlagen}';
     protected $description = 'Pre-Daten von predb.net und RSS-Feeds holen';
 
+    /**
+     * Gibt immer SUCCESS zurück, solange nur fremde Seiten klemmen.
+     *
+     * Pre-Daten holen ist Beiwerk: Dass predb.me oder predb.net gerade nicht antwortet, ist kein
+     * Fehlschlag des Befehls. Mit einem Rückgabewert 1 macht der Laravel-Zeitplan daraus alle fünf
+     * Minuten eine Ausnahme samt Stapelabzug im Log - und der sagt nichts über die Ursache.
+     * Dass eine Quelle hängt, steht als Warnung im Log und im Admin unter "Pre zuletzt geholt".
+     */
     public function handle(): int
     {
-        $rssOk = $this->rss();
+        $this->rss();
         if (!config('indexer.predb_api.enabled')) {
             $this->info('predb.net ist aus (PREDB_API_ENABLED=false).');
-            return $rssOk ? self::SUCCESS : self::FAILURE;
+            return self::SUCCESS;
         }
         if ($until = \App\Services\Pre\PredbNet::pausedUntil()) {
             $this->info('predb.net pausiert bis ' . \App\Support\Format::dt(\Illuminate\Support\Carbon::createFromTimestamp($until)) . ' (vorher HTTP 403/429).');
-            return $rssOk ? self::SUCCESS : self::FAILURE;
+            return self::SUCCESS;
         }
         $pages = max(1, (int) ($this->option('pages') ?: config('indexer.predb_api.pages')));
         $pause = (int) config('indexer.predb_api.pause_ms') * 1000;
@@ -74,39 +82,54 @@ class PreFetch extends Command
             // Einmal ins Log, danach wird bis zum Ende der Pause gar nicht mehr gefragt
             $this->warn($e->getMessage());
             \Illuminate\Support\Facades\Log::warning('Pre holen: ' . $e->getMessage());
-            return $rssOk ? self::SUCCESS : self::FAILURE;
+            return self::SUCCESS;
         } catch (\RuntimeException $e) {
-            $this->error($e->getMessage());
+            $this->warn($e->getMessage());
             \Illuminate\Support\Facades\Log::warning('Pre holen: ' . $e->getMessage());
             $this->info("Bis dahin: $new neu, $upd aktualisiert.");
-            return self::FAILURE;
+            return self::SUCCESS;
         }
         Cache::forever('predb_api.last_at', time());
         $this->info("predb.net: $new neu, $upd aktualisiert.");
-        return $rssOk ? self::SUCCESS : self::FAILURE;
+        return self::SUCCESS;
     }
 
     /** RSS-Feeds aus PRE_RSS_FEEDS; ein kaputter Feed stoppt die anderen nicht. */
-    private function rss(): bool
+    private function rss(): void
     {
-        $ok = true;
+        $einOk = false;
         foreach ((array) config('indexer.pre_rss') as $url) {
+            $host = (string) parse_url($url, PHP_URL_HOST) ?: $url;
+            if ($bis = Cache::get("pre_rss.pause.$host")) {
+                $this->info("$host pausiert bis " . \App\Support\Format::dt(\Illuminate\Support\Carbon::createFromTimestamp($bis)) . ' (vorher nicht erreichbar).');
+                continue;
+            }
             try {
                 $new = 0;
                 foreach (PreRss::fetch($url) as $row) {
                     [, $isNew] = PreStore::save($row);
                     $new += $isNew ? 1 : 0;
                 }
-                $this->info(parse_url($url, PHP_URL_HOST) . ": $new neu");
+                Cache::forget("pre_rss.fehler.$host");
+                $einOk = true;
+                $this->info("$host: $new neu");
             } catch (\Throwable $e) {
-                $this->error($e->getMessage());
+                $this->warn($e->getMessage());
                 \Illuminate\Support\Facades\Log::warning('Pre-RSS: ' . $e->getMessage());
-                $ok = false;
+                // Nach drei Fehlversuchen eine halbe Stunde Ruhe. Sonst wartet der Befehl alle fünf
+                // Minuten bis zu einer Minute auf eine tote Seite (20 s Zeitlimit, zwei Versuche)
+                // und schreibt dieselbe Zeile ins Log, bis die Platte voll ist.
+                $n = (int) Cache::get("pre_rss.fehler.$host") + 1;
+                Cache::put("pre_rss.fehler.$host", $n, 3600);
+                if ($n >= 3) {
+                    Cache::put("pre_rss.pause.$host", time() + 1800, 1800);
+                    \Illuminate\Support\Facades\Log::warning("Pre-RSS: $host wird 30 Minuten übersprungen ($n Fehlversuche).");
+                }
             }
         }
-        if ($ok && config('indexer.pre_rss')) {
+        // Nur bei Erfolg fortschreiben: sonst stünde im Admin "gerade geholt", obwohl nichts ankam
+        if ($einOk) {
             Cache::forever('pre_rss.last_at', time());
         }
-        return $ok;
     }
 }
