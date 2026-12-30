@@ -62,7 +62,7 @@ class PreFetch extends Command
                 $rels = Release::whereNull('pre_id')->where('obfuscated', false)->where('status', 'ok')
                     ->where('created_at', '>=', now()->subDays(30))
                     ->where(fn ($q) => $q->whereNull('pre_checked_at')->orWhere('pre_checked_at', '<', now()->subDays(3)))
-                    ->orderByDesc('id')->limit($lookup)->get();
+                    ->lite()->orderByDesc('id')->limit($lookup)->get();
                 foreach ($rels as $rel) {
                     foreach (PredbNet::search($rel->name) as $row) {
                         if (strcasecmp($row['title'], $rel->name) === 0) {

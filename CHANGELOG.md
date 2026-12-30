@@ -2,6 +2,41 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.37.5] – 2026-12-29
+
+- **Nach einem Neustart oder Absturz der Datenbank stand der Crawler bis zu zwei Stunden.** Endet eine Aufgabe, während die Datenbank weg ist, kann sie ihre Sperre im Zeitplan nicht lösen. 1.37.2 erkannte nur einen Neustart des ganzen Servers. Jetzt löst der Zeitplan die alten Sperren auch, wenn nur die Datenbank neu gestartet wurde.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.37.4] – 2026-12-29
+
+Anlass: Der Arbeitsspeicher lief voll, und Linux beendete mehrmals am Tag die Datenbank.
+
+- **Riesige Gemische aus verschleierten Uploads.** Verschleierte Posts werden über Absender, Dateianzahl und Stunde zusammengefasst. Postet jemand ohne Pause, wuchs daraus ein "Release" von mehreren Hundert GB. Seine Artikel-Liste musste bei jedem Block komplett in den Speicher, in mehreren Prozessen zugleich. Ab 100 GB (`INDEXER_MAX_OBFUSCATED_GB`, 0 = keine Grenze) kommt nichts mehr dazu, und solche Einträge werden auch nicht mehr geprüft.
+- **`indexer:pre-deobfuscate` lud bis zu 500 Releases mit Artikel-Liste auf einmal.** Jetzt eines nach dem anderen. 1.37.3 hatte das verschärft, weil seitdem nur noch die großen Releases ausgewählt wurden.
+- `indexer:metadata` und `indexer:pre-fetch` laden keine Artikel-Listen mehr, `indexer:recategorize` arbeitet in kleineren Blöcken.
+- `indexer:recategorize` leerte die Artikel-Liste noch bei "zu klein". Wie im Crawler gilt das jetzt nur für Blacklist-Treffer.
+- War die Datenbank kurz weg, merkte sich ein laufender Prozess alle Admin-Einstellungen als "aus" und speicherte zum Beispiel verschleierte Releases, obwohl das abgeschaltet war.
+
+Keine Datenbank-Wanderung. Der neue Wert gilt auch ohne .env-Eintrag.
+
+## [1.37.3] – 2026-12-28
+
+Anlass: In einer Gruppe fehlen Releases, obwohl der Crawler auf dem neuesten Stand ist und "Verschleierte: an" steht.
+
+- **Uploads in kleinen Häppchen erschienen nie.** Jeder Upload ist am Anfang kleiner als die Mindestgröße (120 MB bei Filmen und Serien) und galt damit kurz als Spam. Dabei wurde seine Artikel-Liste geleert. Die Teile fehlten für immer, und kam der Rest ebenfalls in kleinen Blöcken, begann das Release jedes Mal von vorn. Geleert wird jetzt nur noch bei Blacklist-Treffern.
+- **Die Namensprüfung wurde überrannt.** `indexer:inspect` (300 Releases alle fünf Minuten) und `indexer:pre-deobfuscate` nahmen einfach die neuesten Einträge. Eine Gruppe voller verschleierter Einzeldateien belegte damit alle Plätze. Jetzt geht es reihum durch alle Gruppen, und verschleierte Einträge unter 50 MB (`INDEXER_DELETE_OBFUSCATED_SMALL_MB`) sowie Spam werden übersprungen.
+- **Neu: `php artisan indexer:probe alt.binaries.xyz`** liest eine Stichprobe der Gruppe und zeigt, wie die Artikel gepostet sind und was der Indexer daraus macht. Ändert nichts.
+
+Schon verlorene Teile kommen nur über "Neu einlesen" zurück. Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.37.2] – 2026-12-28
+
+- **Nach einem Neustart des Servers stand der Crawler bis zu zwei Stunden.** Der Zeitplan merkt sich im Zwischenspeicher, dass eine Aufgabe läuft. Wurde der Server währenddessen neu gestartet, blieb dieser Eintrag stehen: Der Crawl wartete bis zu zwei Stunden, das Aufräumen bis zu zwei Tage. `php artisan schedule:run` meldete dabei nur "No scheduled commands are ready to run". Jetzt erkennt der Zeitplan einen Neustart an der Startkennung des Systems und löst die alten Sperren beim ersten Aufruf von selbst.
+- Sofort-Hilfe auf älteren Versionen: `php artisan schedule:clear-cache`.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
 ## [1.37.1] – 2026-12-22
 
 Anlass: In `alt.binaries.hou` stehen bei anderen Indexern Dutzende neue Releases, hier nicht. Der Crawler ist es nicht – die Gruppe ist bis zum letzten Artikel gelesen. Die Releases werden absichtlich übersprungen: Sie sind verschleiert gepostet, und die Einstellung "Verschleierte Releases nicht speichern" ist an. Andere Indexer speichern sie und holen den echten Namen danach aus PAR2 oder der PreDB.

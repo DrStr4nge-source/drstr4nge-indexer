@@ -1,6 +1,7 @@
 <?php
 // DrStr4nge Indexer: Zeitplan. Wird aus routes/console.php eingebunden und kommt mit jedem Update mit.
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
 
 // Jede Minute: läuft schon ein Crawl, passiert nichts. So folgt Lauf auf Lauf ohne Leerlauf.
@@ -37,3 +38,27 @@ if (config('indexer.manticore.enabled')) {
     ->after(fn () => Cache::forever('schedule.last.search-index', time()));
 }
 
+
+// Nach einem Neustart des Servers oder der Datenbank die Sperren des Zeitplans lösen.
+// withoutOverlapping() merkt sich "läuft gerade" in der Datenbank. Wird der Server neu gestartet oder ist die
+// Datenbank weg, wenn eine Aufgabe endet, bleibt der Eintrag stehen: Der Crawl wartete dann bis zu zwei Stunden,
+// das Aufräumen bis zu zwei Tage, und "schedule:run" meldete nur "No scheduled commands are ready to run".
+// Aufgaben von vor dem Neustart laufen nicht mehr: Ihre Verbindung zur Datenbank ist abgerissen. Der Crawl ist
+// zusätzlich durch CrawlLock geschützt (prüft, ob der Prozess lebt).
+try {
+    $bootId = trim((string) @file_get_contents('/proc/sys/kernel/random/boot_id'));
+    $dbStart = 0;
+    if (in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)) {
+        $dbStart = time() - (int) (DB::selectOne("SHOW GLOBAL STATUS LIKE 'Uptime'")->Value ?? time());
+    }
+    $merk = Cache::get('schedule.start');
+    // Der Startzeitpunkt der Datenbank ist gerechnet und schwankt um eine Sekunde
+    if (!is_array($merk) || ($merk['boot'] ?? '') !== $bootId || abs(($merk['db'] ?? 0) - $dbStart) > 5) {
+        foreach (Schedule::events() as $event) {
+            $event->mutex->forget($event);
+        }
+        Cache::forever('schedule.start', ['boot' => $bootId, 'db' => $dbStart]);
+    }
+} catch (\Throwable) {
+    // Datenbank nicht erreichbar (startet noch): beim nächsten Aufruf wieder versuchen
+}

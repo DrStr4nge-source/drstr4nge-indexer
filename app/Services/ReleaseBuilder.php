@@ -114,6 +114,14 @@ class ReleaseBuilder
                 $skippedSpam++;
                 continue;
             }
+            // Verschleierte Uploads werden über Absender, Dateianzahl und Stunde zusammengefasst. Postet jemand ohne
+            // Pause, wächst daraus ein Gemisch von Hunderten GB, das nie einen Namen bekommt. Seine Artikel-Liste
+            // müsste bei jedem Block komplett in den Speicher. Nur die Größe abfragen, nicht die Liste laden.
+            $max = $d['anon'] ? Release::maxObfuscatedBytes() : 0;
+            if ($max > 0 && (int) Release::where('guid', (string) $guid)->where('obfuscated', true)->value('size') >= $max) {
+                $skipped++;
+                continue;
+            }
             $this->store($group, (string) $guid, $d, $storeSpam);
         }
         if ($skipped) {
@@ -202,7 +210,11 @@ class ReleaseBuilder
                         $rel->obfuscated = $d['anon'] || Obfuscation::looks($rel->name);
                     }
                     $this->classify($rel);
-                    if ($rel->status === 'spam' && !$storeSpam && !$rel->locked) {
+                    // Nur bei Blacklist-Treffern, denn die sind endgültig. "Zu klein" ist am Anfang JEDER Upload: Wurde da
+                    // die Liste geleert, fehlten diese Teile für immer. Kam ein Film in Häppchen unter der Mindestgröße
+                    // an, begann er bei jedem Block von vorn und wurde nie sichtbar.
+                    if ($rel->status === 'spam' && !$storeSpam && !$rel->locked
+                        && Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name)) {
                         $rel->files = []; // Spam braucht keine Artikel-Liste (der größte Teil des Speicherplatzes)
                     }
                     $rel->save();

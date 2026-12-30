@@ -30,6 +30,26 @@ class Release extends Model
     public function pre() { return $this->belongsTo(Predb::class, 'pre_id'); }
 
     /** Nur Releases, die User sehen dürfen: komplett, kein Spam, nicht passwortgeschützt, Name bekannt. */
+    /**
+     * Lohnt sich die Suche nach dem echten Namen? Kein Spam, und verschleierte erst ab der Größe, unter der das
+     * Aufräumen sie ohnehin nach Stunden löscht. Sonst belegen Hunderttausende Einzeldateien alle Plätze.
+     */
+    public function scopeWorthNaming($q)
+    {
+        $min = max(0, (int) config('indexer.delete_obfuscated_small_mb')) * 1048576;
+        $max = self::maxObfuscatedBytes();
+        return $q->where('status', '!=', 'spam')
+            ->where(fn ($w) => $w->where('obfuscated', false)->orWhere(fn ($o) => $o
+                ->when($min > 0, fn ($x) => $x->where('size', '>=', $min))
+                ->when($max > 0, fn ($x) => $x->where('size', '<', $max))));
+    }
+
+    /** Ab dieser Größe ist ein verschleiertes "Release" ein Gemisch vieler Uploads (0 = keine Grenze) */
+    public static function maxObfuscatedBytes(): int
+    {
+        return max(0, (int) config('indexer.max_obfuscated_gb')) * 1073741824;
+    }
+
     public function scopeVisible($q)
     {
         return $q->where('completion', '>=', config('indexer.min_completion'))

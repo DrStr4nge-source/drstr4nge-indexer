@@ -9,6 +9,7 @@ use App\Services\RarInspector;
 use App\Services\ReleaseBuilder;
 use App\Services\Yenc;
 use App\Services\Obfuscation;
+use App\Support\FairPick;
 use Illuminate\Console\Command;
 
 class InspectReleases extends Command
@@ -28,12 +29,12 @@ class InspectReleases extends Command
         // Kleine Releases bringen beim PAR2-Lesen und beim PreDB-Abgleich nichts: in verschleierten Gruppen
         // sind das Zehntausende winzige Posts, die sonst die Prüfung der echten Releases verdrängen.
         $minBytes = max(0, (int) config('indexer.inspect_min_mb')) * 1024 * 1024;
-        $ids = Release::where('inspected', false)
-            ->where('status', '!=', 'spam')
+        // Reihum aus allen Gruppen: "die neuesten zuerst" allein hiess, dass eine Flut in einer Gruppe alle Plätze belegt.
+        $ids = collect(FairPick::ids(Release::where('inspected', false)
+            ->worthNaming()
             ->when($minBytes > 0, fn ($q) => $q->where('size', '>=', $minBytes))
             ->where('completion', '>=', config('indexer.min_completion'))
-            ->when($delay > 0, fn ($q) => $q->where('updated_at', '<', now()->subMinutes($delay)))
-            ->orderByDesc('id')->limit($limit)->pluck('id');
+            ->when($delay > 0, fn ($q) => $q->where('updated_at', '<', now()->subMinutes($delay))), $limit));
         if ($ids->isEmpty()) {
             $this->info('Nichts zu prüfen.');
             return self::SUCCESS;

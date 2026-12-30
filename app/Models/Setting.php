@@ -20,7 +20,9 @@ class Setting extends Model
             try {
                 self::$cache = Schema::hasTable('settings') ? self::query()->pluck('value', 'key')->all() : [];
             } catch (\Throwable $e) {
-                self::$cache = []; // z.B. Datenbank noch nicht eingerichtet
+                // Datenbank noch nicht eingerichtet oder gerade weg. Nicht merken: sonst rechnete ein laufender
+                // Crawler bis zu seinem Ende so, als wären alle Einstellungen aus.
+                return $default;
             }
         }
         $v = self::$cache[$key] ?? null;

@@ -85,6 +85,7 @@ return [
     'retention_days'     => (int) env('INDEXER_RETENTION_DAYS', 1000), // ältere Releases werden gelöscht
     'delete_obfuscated_small_mb' => (int) env('INDEXER_DELETE_OBFUSCATED_SMALL_MB', 50),      // verschleierte unter X MB schon nach Stunden löschen (0 = aus)
     'delete_obfuscated_small_hours' => (int) env('INDEXER_DELETE_OBFUSCATED_SMALL_HOURS', 6),
+    'max_obfuscated_gb' => (int) env('INDEXER_MAX_OBFUSCATED_GB', 100), // verschleierte Releases nicht über diese Größe wachsen lassen (0 = keine Grenze)
     'delete_obfuscated_days' => (int) env('INDEXER_DELETE_OBFUSCATED_DAYS', 3), // verschleierte ohne Namen nach X Tagen löschen, 0 = nie
     'delete_passworded_days' => (int) env('INDEXER_DELETE_PASSWORDED_DAYS', 1), // passwortgeschützte nach X Tagen löschen, 0 = nie
     'delete_incomplete_days' => (int) env('INDEXER_DELETE_INCOMPLETE_DAYS', 1), // unvollständige nach X Tagen ohne neue Teile löschen

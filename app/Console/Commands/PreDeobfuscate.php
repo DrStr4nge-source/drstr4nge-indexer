@@ -5,6 +5,7 @@ use App\Models\Predb;
 use App\Models\Release;
 use App\Services\Pre\PreMatcher;
 use App\Services\ReleaseBuilder;
+use App\Support\FairPick;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 
@@ -20,13 +21,18 @@ class PreDeobfuscate extends Command
             $this->info('Aus (PRE_DEOBFUSCATE=false).');
             return self::SUCCESS;
         }
-        $rels = Release::where('obfuscated', true)->where('locked', false)
+        $ids = FairPick::ids(Release::where('obfuscated', true)->where('locked', false)->worthNaming()
             ->where('completion', '>=', config('indexer.min_completion'))
             ->where('created_at', '>=', now()->subDays(14))
-            ->where(fn ($q) => $q->whereNull('pre_checked_at')->orWhere('pre_checked_at', '<', now()->subHours(6)))
-            ->orderByDesc('id')->limit((int) $this->option('limit'))->get();
+            ->where(fn ($q) => $q->whereNull('pre_checked_at')->orWhere('pre_checked_at', '<', now()->subHours(6))), (int) $this->option('limit'));
         $found = 0;
-        foreach ($rels as $rel) {
+        foreach ($ids as $id) {
+            // Einzeln laden: Mit Artikel-Liste braucht ein großes Release allein Hunderte MB. Alle auf einmal
+            // (bis zu 500) haben am 28.12.2026 den Arbeitsspeicher gefüllt, und Linux beendete die Datenbank.
+            $rel = null;
+            if (!($rel = Release::find($id))) {
+                continue;
+            }
             $m = PreMatcher::measure(['real_size' => $rel->real_size, 'real_files' => $rel->real_files, 'real_exact' => $rel->real_exact, 'files' => $rel->files]);
             if ($m) {
                 $tol = PreMatcher::tolerance($m['size'], $m['exact']);
@@ -59,7 +65,7 @@ class PreDeobfuscate extends Command
                 $rel->save();
             }
         }
-        $this->info(sprintf('%d verschleierte Releases geprüft, %d über die PreDB benannt.', $rels->count(), $found));
+        $this->info(sprintf('%d verschleierte Releases geprüft, %d über die PreDB benannt.', count($ids), $found));
         return self::SUCCESS;
     }
 }

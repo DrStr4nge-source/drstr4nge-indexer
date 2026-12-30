@@ -42,7 +42,7 @@ class FetchMetadata extends Command
         $todo = Release::visible()->where('meta_checked', false)
             ->where(fn ($q) => $q->whereBetween('category_id', [2000, 2999])->orWhereBetween('category_id', [5000, 5999]))
             ->where('category_id', '!=', 5060)   // Sport-Übertragungen: kein Film- oder Serientitel dahinter
-            ->orderByDesc('id')->limit((int) $this->option('limit'))->get();
+            ->lite()->orderByDesc('id')->limit((int) $this->option('limit'))->get();   // ohne Artikel-Listen
 
         $linked = $missed = 0;
         foreach ($todo as $rel) {

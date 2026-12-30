@@ -63,7 +63,7 @@ class Recategorize extends Command
         $fertig = true;
 
         while (true) {
-            $holen = $limit > 0 ? min(500, $limit - $n) : 500;
+            $holen = $limit > 0 ? min(100, $limit - $n) : 100;   // mit Artikel-Listen, darum kleine Blöcke
             $chunk = (clone $query)->where('id', '>', $cursor)->limit($holen)->get();
             if ($chunk->isEmpty()) {
                 break;
@@ -79,7 +79,8 @@ class Recategorize extends Command
                 if ($rel->category_id !== $vorher) {
                     $geaendert++;
                 }
-                if ($rel->status === 'spam' && !$rel->locked && !config('indexer.store_spam') && $rel->files !== []) {
+                if ($rel->status === 'spam' && !$rel->locked && !config('indexer.store_spam') && $rel->files !== []
+                    && \App\Models\Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name)) {
                     $rel->files = []; // Spam braucht keine Artikel-Liste (INDEXER_STORE_SPAM=false)
                 }
                 $rel->save();
