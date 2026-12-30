@@ -80,6 +80,7 @@ return [
         'rclone_remote' => env('BACKUP_RCLONE_REMOTE'), // z.B. gdrive:drstr4nge-backups (vorher "rclone config")
         'rclone_config' => env('BACKUP_RCLONE_CONFIG'), // optional, Pfad zur rclone.conf
     ],
+    'nzb_import_path'    => env('INDEXER_NZB_IMPORT_PATH') ?: storage_path('app/nzb-import'), // hier abgelegte NZB-Dateien liest indexer:import-nzb alle 5 Minuten ein
     'min_completion'     => (int) env('INDEXER_MIN_COMPLETION', 90), // % Teile, ab denen ein Release sichtbar ist
     'free_grabs_per_day' => (int) env('INDEXER_FREE_GRABS', 5),     // VIP = unbegrenzt
     'retention_days'     => (int) env('INDEXER_RETENTION_DAYS', 1000), // ältere Releases werden gelöscht

@@ -9,15 +9,18 @@ class Nzb
 {
     public static function build(Release $r): string
     {
-        return self::xml((string) $r->name, (string) $r->poster, (int) $r->posted_at?->timestamp, (string) $r->newsgroup?->name, $r->files);
+        return self::xml((string) $r->name, (string) $r->poster, (int) $r->posted_at?->timestamp, (string) $r->newsgroup?->name, $r->files, $r->nzb_password);
     }
 
     /** NZB 1.1 aus der Artikel-Liste: [Dateiname => ['total' => n, 'segs' => [nr => ['id' => ..., 'bytes' => ...]]]] */
-    public static function xml(string $name, string $poster, int $date, string $group, array $files): string
+    public static function xml(string $name, string $poster, int $date, string $group, array $files, ?string $password = null): string
     {
         $x = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
            . '<!DOCTYPE nzb PUBLIC "-//newzBin//DTD NZB 1.1//EN" "http://www.newzbin.com/DTD/nzb/nzb-1.1.dtd">' . "\n"
            . '<nzb xmlns="http://www.newzbin.com/DTD/2003/nzb">' . "\n";
+        if ($password !== null && $password !== '') {
+            $x .= '<head><meta type="password">' . self::esc($password) . "</meta></head>\n"; // so lesen es SABnzbd und NZBGet
+        }
 
         $group = self::esc($group);
         foreach ($files as $file => $f) {

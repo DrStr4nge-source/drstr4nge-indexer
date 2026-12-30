@@ -21,7 +21,7 @@ class Payment extends Model
             $p->update(['status' => 'paid']);
             $user = User::whereKey($p->user_id)->lockForUpdate()->first();
             if ($user) {
-                $base = $user->isVip() ? $user->vip_until : now();
+                $base = $user->hasPaidVip() ? $user->vip_until : now();
                 $user->forceFill(['vip_until' => $base->copy()->addMonths((int) config("indexer.plans.{$p->plan}.months", 1))])->save();
             }
             $this->status = 'paid';

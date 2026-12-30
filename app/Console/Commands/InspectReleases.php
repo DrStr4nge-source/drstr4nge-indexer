@@ -121,7 +121,7 @@ class InspectReleases extends Command
 
         // 2) RAR-Header auf Verschlüsselung prüfen
         $rar = $this->pick($files, '/\.rar$/i', '/\.part(?!0*1\.rar)\d+\.rar$/i');
-        if ($rar && $rel->status === 'ok') {
+        if ($rar && $rel->status === 'ok' && !$rel->nzb_password) { // bekanntes Passwort: nichts zu beanstanden
             $bin = $this->firstSegment($nntp, $files[$rar], 512);
             if ($bin !== null && RarInspector::isEncrypted($bin) === true) {
                 $rel->status = 'passworded';
@@ -133,6 +133,9 @@ class InspectReleases extends Command
         $rel->category_id = \App\Services\Categorizer::detect($rel->name, $names);
         if (!$rel->locked && $rel->status === 'ok') {
             $rel->status = Classifier::status($rel->name, $names, (int) $rel->size, \App\Models\Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name), Classifier::minSize((int) $rel->category_id), (array) config('indexer.spam_words'));
+            if ($rel->status === 'passworded' && $rel->nzb_password) {
+                $rel->status = 'ok';
+            }
         }
     }
 

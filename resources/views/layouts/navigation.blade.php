@@ -41,6 +41,9 @@
     }
     $tmLinks[] = ['Merkliste', route('watchlist'), request()->routeIs('watchlist'), []];
     $tmLinks[] = ['VIP', route('vip'), request()->routeIs('vip'), []];
+    if ($tmUser?->isUploader()) {
+        $tmLinks[] = ['Hochladen', route('uploads'), request()->routeIs('uploads'), []];
+    }
     if ($tmUser?->is_admin) {
         $tmLinks[] = ['Admin', route('admin.index'), request()->routeIs('admin.*'), []];
     }
@@ -88,7 +91,7 @@
             <div class="tm-nav-right">
                 @if ($tmUser)
                     @if ($tmUser->isVip())
-                        <a href="{{ route('vip') }}" class="tm-pill is-vip tm-hide-sm" title="VIP bis {{ \App\Support\Format::dt($tmUser->vip_until, 'd.m.Y') }}">VIP</a>
+                        <a href="{{ route('vip') }}" class="tm-pill is-vip tm-hide-sm" title="{{ $tmUser->vipLabel() }}">VIP</a>
                     @else
                         <a href="{{ route('vip') }}" class="tm-pill tm-hide-sm">VIP holen</a>
                     @endif
@@ -102,6 +105,9 @@
                             <a href="{{ route('account') }}">Mein Konto &amp; API-Key</a>
                             <a href="{{ route('profile.edit') }}">Profil &amp; Passwort</a>
                             <a href="{{ route('vip') }}">VIP</a>
+                            @if (!$tmUser->isUploader() && \App\Models\UploaderApplication::enabled())
+                                <a href="{{ route('uploader.apply') }}">Uploader werden</a>
+                            @endif
                             @if ($tmUser->is_admin)
                                 <a href="{{ route('admin.settings') }}">Einstellungen</a>
                             @endif

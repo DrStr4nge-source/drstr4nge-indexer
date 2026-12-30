@@ -292,6 +292,21 @@ Vorhandene Releases nachträglich verknüpfen (z.B. nach dem ersten Tag): `sudo 
     UNIT
     systemctl daemon-reload && systemctl enable --now drstr4nge-pre
 
+## NZB-Import
+
+Für Posts, die in der Gruppe nur Zufallstext zeigen. Lies nur NZB-Dateien ein, die du weitergeben darfst.
+
+- **Wenige:** Admin > NZB-Import, Dateien auswählen, "Einlesen".
+- **Viele:** Dateien in `storage/app/nzb-import` legen (anderer Ordner: `INDEXER_NZB_IMPORT_PATH`). Alle 5 Minuten wird eingelesen und die Datei dort gelöscht. Fehlerhafte landen in `fehler/`.
+- **Von Hand:** `sudo -u www-data php artisan indexer:import-nzb /pfad/zum/ordner` (dort wird nichts gelöscht).
+
+Der Dateiname wird zum Namen des Releases. Ein Passwort in der NZB (oder als `Name{{passwort}}.nzb`) wird beim Download mitgeliefert.
+
+## Uploader
+
+Mitglieder bewerben sich über "Uploader werden", entschieden wird unter Admin > Bewerbungen. Direkt ernennen geht mit Admin > User, Aktion "Zum Uploader". Uploader haben VIP und die Seite "Hochladen" für NZB-Dateien. Uploads sind sofort sichtbar, die Blacklist gilt auch hier.
+Ohne neues Release werden sie nach 6 Monaten wieder normale Mitglieder (Admin > Einstellungen, 0 = nie), mit Hinweis 14 Tage vorher.
+
 ## Zugangsdaten im Admin
 Unter **Admin > Zugangsdaten** trägst du Usenet-Zugang, TMDB-Key, Mail-Versand (SMTP), Warn-Empfänger, NOWPayments und die
 Sicherung ein, ohne die `.env` anzufassen. Werte aus dem Admin gelten sofort und haben Vorrang. Ein leeres Feld bedeutet: Wert aus

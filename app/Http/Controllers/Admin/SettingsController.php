@@ -21,6 +21,8 @@ class SettingsController extends Controller
             'registrationMode' => \App\Support\Registration::mode(),
             'require2fa' => Setting::get('admin_require_2fa') === '1',
             'skipObfuscated' => Setting::get('skip_obfuscated') === '1',
+            'uploaderApplications' => \App\Models\UploaderApplication::enabled(),
+            'uploaderMonths' => \App\Models\User::uploaderMonths(),
             'skippedCount' => (int) \Illuminate\Support\Facades\Cache::get('skip_obfuscated.count', 0),
             'skipSince' => Setting::get('skip_obfuscated_since'),
         ]);
@@ -38,6 +40,7 @@ class SettingsController extends Controller
             'layout_width' => 'nullable|in:' . implode(',', \App\Support\Brand::WIDTHS),
             'banner' => 'nullable|file|mimes:png,jpg,jpeg,webp|max:4096|dimensions:max_width=4000,max_height=1600',
             'remove_banner' => 'nullable|boolean',
+            'uploader_months' => 'nullable|integer|min:0|max:120',
         ], [
             'logo.mimes' => 'Erlaubt sind PNG, JPG oder WebP (kein SVG).',
             'logo.max' => 'Das Logo darf höchstens 1 MB groß sein.',
@@ -64,6 +67,10 @@ class SettingsController extends Controller
         }
         if (!empty($data['registration_mode'])) {
             Setting::put('registration_mode', $data['registration_mode']);
+        }
+        Setting::put('uploader_applications', $request->boolean('uploader_applications') ? '1' : '0');
+        if (isset($data['uploader_months'])) {
+            Setting::put('uploader_months', (string) (int) $data['uploader_months']);
         }
         if (!empty($data['theme'])) {
             Setting::put('theme', $data['theme']);

@@ -81,6 +81,17 @@
                 </div>
 
                 <div>
+                    <label class="tm-label" for="uploader_months">Uploader zurückstufen nach (Monate)</label>
+                    <input class="tm-input" id="uploader_months" name="uploader_months" type="number" min="0" max="120" value="{{ old('uploader_months', $uploaderMonths) }}" style="max-width:140px">
+                    <p class="tm-muted tm-small" style="margin-top:6px">Wer so lange kein neues Release hochlädt, wird wieder normales Mitglied. 14 Tage vorher kommt ein Hinweis. 0 = nie.
+                        Uploader ernennst du unter <a class="tm-link" href="{{ route('admin.users') }}">User</a>.</p>
+                    @error('uploader_months')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                    <label class="tm-small" style="display:flex;align-items:center;gap:8px;margin-top:10px">
+                        <input type="checkbox" name="uploader_applications" value="1" @checked(old('uploader_applications', $uploaderApplications))> Mitglieder dürfen sich als Uploader bewerben
+                    </label>
+                </div>
+
+                <div>
                     <label class="tm-small" style="display:flex;align-items:center;gap:8px">
                         <input type="checkbox" name="admin_require_2fa" value="1" @checked(old('admin_require_2fa', $require2fa))> Zwei-Faktor-Anmeldung für alle Admins verlangen
                     </label>

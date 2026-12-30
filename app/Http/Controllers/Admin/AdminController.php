@@ -17,8 +17,8 @@ class AdminController extends Controller
     {
         return view('admin.index', [
             'users' => \App\Support\Stats::remember('users', fn () => User::count(), 60),
-            'vips' => User::where('vip_until', '>', now())->count(),
-            'releases' => \App\Support\Stats::remember('releases', fn () => Release::count()),
+            'vips' => User::where('vip_until', '>', now())->orWhereNotNull('uploader_since')->count(),
+            'releases' => \App\Support\Stats::remember('releases_visible', fn () => Release::visible()->count()),
             'groups' => Newsgroup::where('active', true)->count(),
             'grabs' => \App\Support\Stats::remember('grabs', fn () => Download::where('created_at', '>=', now()->startOfDay())->count(), 60),
             'income' => Payment::where('status', 'paid')->sum('amount'),
@@ -45,7 +45,10 @@ class AdminController extends Controller
 
     public function users(Request $request)
     {
-        $users = User::when($request->query('q'), fn ($q, $s) => $q->where('email', 'like', "%$s%")->orWhere('name', 'like', "%$s%"))
+        $users = User::when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('email', 'like', "%$s%")->orWhere('name', 'like', "%$s%")))
+            ->when($request->query('rolle') === 'uploader', fn ($q) => $q->whereNotNull('uploader_since'))
+            ->withCount(['uploads as uploads_ok' => fn ($q) => $q->where('counts', true)])
+            ->withMax(['uploads as uploads_last' => fn ($q) => $q->where('counts', true)], 'created_at')
             ->orderByDesc('id')->paginate(50)->withQueryString();
         return view('admin.users', compact('users'));
     }
@@ -53,7 +56,7 @@ class AdminController extends Controller
     public function updateUser(Request $request, User $user)
     {
         $data = $request->validate([
-            'action' => 'required|in:add_vip,remove_vip,ban,unban,make_admin,remove_admin',
+            'action' => 'required|in:add_vip,remove_vip,ban,unban,make_admin,remove_admin,make_uploader,remove_uploader',
             'days' => 'nullable|integer|min:1|max:3650',
         ]);
         $days = (int) ($data['days'] ?? 30); // Formularwerte kommen als Text, Carbon 3 verlangt eine Zahl
@@ -62,12 +65,14 @@ class AdminController extends Controller
             return back()->with('status', 'Das geht nicht beim eigenen Account.');
         }
         match ($data['action']) {
-            'add_vip' => $user->forceFill(['vip_until' => ($user->isVip() ? $user->vip_until : now())->copy()->addDays($days)])->save(),
+            'add_vip' => $user->forceFill(['vip_until' => ($user->hasPaidVip() ? $user->vip_until : now())->copy()->addDays($days)])->save(),
             'remove_vip' => $user->forceFill(['vip_until' => null])->save(),
             'ban' => $user->forceFill(['is_banned' => true])->save(),
             'unban' => $user->forceFill(['is_banned' => false])->save(),
             'make_admin' => $user->forceFill(['is_admin' => true])->save(),
             'remove_admin' => $user->forceFill(['is_admin' => false])->save(),
+            'make_uploader' => $user->makeUploader(),
+            'remove_uploader' => $user->forceFill(['uploader_since' => null, 'uploader_warned_at' => null])->save(),
         };
         return back();
     }
@@ -91,7 +96,7 @@ class AdminController extends Controller
     public function groups()
     {
         // Release-Zahl je Gruppe kostet bei Millionen Releases Zeit: 5 Minuten zwischenspeichern
-        $counts = \App\Support\Stats::remember('group_counts', fn () => Release::query()->selectRaw('newsgroup_id, count(*) as n')->groupBy('newsgroup_id')->pluck('n', 'newsgroup_id')->all());
+        $counts = \App\Support\Stats::remember('group_counts_visible', fn () => Release::visible()->selectRaw('newsgroup_id, count(*) as n')->groupBy('newsgroup_id')->pluck('n', 'newsgroup_id')->all());
         $groups = Newsgroup::orderBy('name')->get()->each(fn ($g) => $g->releases_count = $counts[$g->id] ?? 0);
         [$removed, $groups] = $groups->partition('removed');
         return view('admin.groups', ['groups' => $groups, 'removed' => $removed, 'defaultDays' => (int) config('indexer.backfill_days')]);

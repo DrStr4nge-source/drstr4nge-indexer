@@ -5,6 +5,7 @@ use Illuminate\Database\Eloquent\Model;
 class Release extends Model
 {
     protected $guarded = [];
+    protected $hidden = ['nzb_password'];
     protected $casts = [
         'files' => \App\Casts\ReleaseFiles::class, 'posted_at' => 'datetime',
         'obfuscated' => 'boolean', 'real_exact' => 'boolean', 'inspected' => 'boolean', 'locked' => 'boolean', 'meta_checked' => 'boolean',

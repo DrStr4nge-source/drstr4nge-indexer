@@ -262,6 +262,9 @@ class ReleaseBuilder
             Classifier::minSize((int) $rel->category_id),   // Filme/Serien: mindestens 120 MB
             (array) config('indexer.spam_words')
         );
+        if ($new === 'passworded' && $rel->nzb_password) {
+            $new = 'ok'; // das Passwort ist bekannt und steht in der ausgelieferten NZB
+        }
         // Ein bei der Prüfung gefundenes "passworded" nicht durch spätere Batches zurücksetzen
         $rel->status = ($new === 'ok' && $rel->inspected) ? $rel->status : $new;
     }

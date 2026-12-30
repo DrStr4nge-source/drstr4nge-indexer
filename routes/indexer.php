@@ -37,6 +37,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/merkliste', [\App\Http\Controllers\WatchlistController::class, 'index'])->name('watchlist');
     Route::post('/merken/{media}', [\App\Http\Controllers\WatchlistController::class, 'toggle'])->name('watch.toggle')->middleware('throttle:60,1');
     Route::post('/melden/{release:guid}', [\App\Http\Controllers\ReportController::class, 'store'])->name('report')->middleware('throttle:20,1');
+    Route::get('/uploader-werden', [\App\Http\Controllers\UploaderApplicationController::class, 'show'])->name('uploader.apply');
+    Route::post('/uploader-werden', [\App\Http\Controllers\UploaderApplicationController::class, 'store'])->name('uploader.apply.store')->middleware('throttle:5,1');
+    Route::get('/hochladen', [\App\Http\Controllers\UploadController::class, 'index'])->name('uploads');
+    Route::post('/hochladen', [\App\Http\Controllers\UploadController::class, 'store'])->name('uploads.store')->middleware('throttle:30,1');
     Route::get('/vip', [VipController::class, 'index'])->name('vip');
     Route::post('/vip/buy/{plan}', [VipController::class, 'buy'])->name('vip.buy');
 });
@@ -70,6 +74,8 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->name('admin.')
     Route::get('/users', [AdminController::class, 'users'])->name('users');
     Route::post('/users/{user}', [AdminController::class, 'updateUser'])->name('users.update');
     Route::delete('/users/{user}', [AdminController::class, 'deleteUser'])->name('users.destroy');
+    Route::get('/bewerbungen', [\App\Http\Controllers\Admin\ApplicationController::class, 'index'])->name('applications');
+    Route::post('/bewerbungen/{application}', [\App\Http\Controllers\Admin\ApplicationController::class, 'decide'])->name('applications.decide');
     Route::get('/groups', [AdminController::class, 'groups'])->name('groups');
     Route::post('/groups', [AdminController::class, 'storeGroup'])->name('groups.store');
     Route::post('/groups/{group}/toggle', [AdminController::class, 'toggleGroup'])->name('groups.toggle');
@@ -93,6 +99,8 @@ Route::middleware(['auth', EnsureAdmin::class])->prefix('admin')->name('admin.')
     Route::delete('/kategorien/{id}', [\App\Http\Controllers\Admin\CategoryController::class, 'destroy'])->whereNumber('id')->name('categories.destroy');
     Route::get('/mindestgroessen', [\App\Http\Controllers\Admin\MinSizeController::class, 'edit'])->name('minsize');
     Route::post('/mindestgroessen', [\App\Http\Controllers\Admin\MinSizeController::class, 'update'])->name('minsize.update');
+    Route::get('/nzb-import', [\App\Http\Controllers\Admin\NzbImportController::class, 'index'])->name('nzb');
+    Route::post('/nzb-import', [\App\Http\Controllers\Admin\NzbImportController::class, 'store'])->name('nzb.store');
     Route::get('/blacklist', [AdminController::class, 'blacklist'])->name('blacklist');
     Route::post('/blacklist', [AdminController::class, 'storeBlacklist'])->name('blacklist.store');
     Route::delete('/blacklist/{rule}', [AdminController::class, 'destroyBlacklist'])->name('blacklist.destroy');

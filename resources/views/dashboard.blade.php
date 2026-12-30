@@ -20,6 +20,13 @@
         </div>
     </section>
 
+    @if ($user->isUploader() && $user->uploader_warned_at)
+        <div class="tm-alert warn">
+            <span>Du hast länger nichts hochgeladen. Ohne neues Release wirst du bald wieder normales Mitglied.</span>
+            <a href="{{ route('uploads') }}" class="tm-btn tm-btn-sm">Hochladen</a>
+        </div>
+    @endif
+
     @unless ($user->isVip())
         <div class="tm-alert info">
             <span>Heute {{ $user->grabsToday() }} von {{ config('indexer.free_grabs_per_day') }} kostenlosen Downloads genutzt. Mit VIP gibt es kein Limit.</span>

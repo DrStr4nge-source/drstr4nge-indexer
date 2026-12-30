@@ -9,6 +9,8 @@ Schedule::command('indexer:crawl')->everyMinute()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.crawl', time()));
 Schedule::command('indexer:inspect')->everyFiveMinutes()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.inspect', time()));
+Schedule::command('indexer:import-nzb')->everyFiveMinutes()->withoutOverlapping(60)
+    ->after(fn () => Cache::forever('schedule.last.import-nzb', time()));
 Schedule::command('indexer:metadata')->everyThirtyMinutes()->withoutOverlapping(120)
     ->after(fn () => Cache::forever('schedule.last.metadata', time()));
 Schedule::command('indexer:tvmaze')->hourly()->withoutOverlapping(120)
@@ -29,6 +31,7 @@ if (config('indexer.optimize.enabled')) {
         ->withoutOverlapping(1440)->runInBackground()
         ->after(fn () => Cache::forever('schedule.last.optimize', time()));
 }
+Schedule::command('indexer:uploaders')->dailyAt('08:10')->timezone(config('indexer.timezone'))->withoutOverlapping(60);
 Schedule::command('indexer:backup')->dailyAt(config('indexer.backup.time', '03:30'))->timezone(config('indexer.timezone'))->withoutOverlapping(180)
     ->after(fn () => Cache::forever('schedule.last.backup', time()));
 Schedule::command('indexer:health')->everyFifteenMinutes()->withoutOverlapping(30)

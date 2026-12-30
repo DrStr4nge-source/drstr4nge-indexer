@@ -26,8 +26,16 @@ class HealthCheck extends Command
                 $this->error('Kein Empfänger: ALERT_EMAIL in der .env setzen oder einen Admin anlegen.');
                 return self::FAILURE;
             }
-            $this->send($to, 'Test', "Wenn du diese Mail liest, kommen Warnungen bei dir an.");
-            $this->info('Test-Mail an ' . implode(', ', $to) . ' geschickt (falls MAIL_MAILER=log: steht in storage/logs/laravel.log).');
+            // Bei "log" und "array" meldet Laravel Erfolg, obwohl nichts verschickt wird
+            if (in_array(config('mail.default'), ['log', 'array'], true)) {
+                $this->error('Es wird nichts verschickt: Der Mailversand ist abgeschaltet (MAIL_MAILER=' . config('mail.default') . '). '
+                    . 'SMTP-Server unter Admin > Zugangsdaten eintragen, oder MAIL_MAILER=smtp in die .env.');
+                return self::FAILURE;
+            }
+            if (!$this->send($to, 'Test', 'Wenn du diese Mail liest, kommen Warnungen bei dir an.')) {
+                return self::FAILURE;
+            }
+            $this->info('Der Mailserver hat die Test-Mail an ' . implode(', ', $to) . ' angenommen. Nicht da? Im Spam-Ordner nachsehen.');
             return self::SUCCESS;
         }
 
@@ -118,7 +126,7 @@ class HealthCheck extends Command
         return $list ?: User::where('is_admin', true)->pluck('email')->all();
     }
 
-    private function send(array $to, string $subject, string $body): void
+    private function send(array $to, string $subject, string $body): bool
     {
         $site = \App\Support\Brand::name();
         try {
@@ -128,6 +136,8 @@ class HealthCheck extends Command
         } catch (\Throwable $e) {
             $this->error('Mail nicht verschickt: ' . $e->getMessage());
             \Illuminate\Support\Facades\Log::error('Warn-Mail nicht verschickt: ' . $e->getMessage());
+            return false;
         }
+        return true;
     }
 }

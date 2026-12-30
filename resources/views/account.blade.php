@@ -6,7 +6,7 @@
         <section class="tm-panel">
             <div class="tm-eyebrow">Status</div>
             @if ($user->isVip())
-                <h2 class="tm-h2" style="margin-bottom:10px">VIP bis {{ \App\Support\Format::dt($user->vip_until, 'd.m.Y') }}</h2>
+                <h2 class="tm-h2" style="margin-bottom:10px">{{ $user->vipLabel() }}</h2>
                 <p class="tm-muted">Unbegrenzte Downloads und höheres API-Limit.</p>
             @else
                 @php($tmMax = max(1, (int) config('indexer.free_grabs_per_day')))
@@ -15,7 +15,7 @@
                 <p class="tm-muted" style="margin-bottom:8px">{{ $tmUsed }} von {{ $tmMax }} Downloads heute genutzt.</p>
                 <div class="tm-bar"><span style="width:{{ min(100, round($tmUsed / $tmMax * 100)) }}%"></span></div>
             @endif
-            <div style="margin-top:16px"><a href="{{ route('vip') }}" class="tm-btn tm-btn-primary">VIP {{ $user->isVip() ? 'verlängern' : 'holen' }}</a></div>
+            <div style="margin-top:16px"><a href="{{ route('vip') }}" class="tm-btn tm-btn-primary">VIP {{ $user->hasPaidVip() ? 'verlängern' : 'holen' }}</a>@if ($user->isUploader()) <a href="{{ route('uploads') }}" class="tm-btn">Hochladen</a>@endif</div>
         </section>
 
         <section class="tm-panel">

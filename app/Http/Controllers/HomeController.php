@@ -22,35 +22,19 @@ class HomeController extends Controller
     }
 
     /**
-     * Kennzahlen für die Startseite. Zehn Minuten gespeichert, weil "wie viele Releases"
-     * bei Millionen Zeilen teuer ist: die Gesamtzahl kommt als Schätzung aus der Tabellenstatistik.
+     * Kennzahlen für die Startseite. Gezählt wird nur, was User auch finden: vollständig, mit Namen, kein Spam.
+     * Angefangene Uploads und Verschleiertes liegen auch in der Tabelle, sind aber keine Releases.
+     * Zehn Minuten gespeichert, weil Zählen bei großen Tabellen dauert.
      */
     public static function zahlen(): array
     {
-        return (array) \Illuminate\Support\Facades\Cache::remember('home.zahlen.v1', 600, function () {
-            $gesamt = 0;
-            try {
-                $db = \Illuminate\Support\Facades\DB::connection()->getDatabaseName();
-                $row = \Illuminate\Support\Facades\DB::selectOne(
-                    'select table_rows as n from information_schema.tables where table_schema = ? and table_name = ?',
-                    [$db, (new Release())->getTable()]
-                );
-                $gesamt = (int) ($row->n ?? 0);
-            } catch (\Throwable) {
-                // z. B. SQLite: dann lieber zählen
-            }
-            if ($gesamt <= 0) {
-                $gesamt = Release::query()->count();
-            }
-
-            return [
-                'gesamt' => $gesamt,
-                'heute' => Release::query()->where('posted_at', '>=', now()->startOfDay())->count(),
-                'gruppen' => \App\Models\Newsgroup::query()->where('active', true)->count(),
-                // Als Zeichenkette speichern: der Zwischenspeicher gibt sonst keinen Zeitpunkt zurück
-                'letzte' => (string) (Release::query()->max('posted_at') ?: ''),
-            ];
-        });
+        return (array) \Illuminate\Support\Facades\Cache::remember('home.zahlen.v2', 600, fn () => [
+            'gesamt' => Release::visible()->count(),
+            'heute' => Release::visible()->where('posted_at', '>=', now()->startOfDay())->count(),
+            'gruppen' => \App\Models\Newsgroup::query()->where('active', true)->count(),
+            // Als Zeichenkette speichern: der Zwischenspeicher gibt sonst keinen Zeitpunkt zurück
+            'letzte' => (string) (Release::visible()->max('posted_at') ?: ''),
+        ]);
     }
 
     /** Filme oder Serien, sortiert nach ihrem neuesten sichtbaren Release. */

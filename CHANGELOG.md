@@ -2,6 +2,43 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.41.1] – 2026-12-30
+
+- **"Test-Mail schicken" meldete immer Erfolg.** Auch wenn der Mailversand abgeschaltet war (`MAIL_MAILER=log`) oder der Mailserver ablehnte. Jetzt steht dort, ob die Mail angenommen wurde, und sonst der Grund.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.41.0] – 2026-12-30
+
+- **Als Uploader bewerben.** Mitglieder finden "Uploader werden" im Menü oben rechts und auf der VIP-Seite. Admins bekommen eine Mail und entscheiden unter Admin > Bewerbungen, auf Wunsch mit einer Nachricht. Das Mitglied sieht den Stand auf der Seite und bekommt eine Mail.
+- Nach einer Ablehnung ist 30 Tage Pause. Bewerbungen lassen sich unter Admin > Einstellungen abschalten.
+
+Eine Datenbank-Wanderung (Tabelle `uploader_applications`). Kein neuer .env-Eintrag.
+
+## [1.40.0] – 2026-12-30
+
+- **Uploader.** Unter Admin > User lassen sich Mitglieder zum Uploader machen. Sie haben VIP, solange sie Uploader sind, und eine eigene Seite "Hochladen" für NZB-Dateien. Uploads sind sofort sichtbar.
+- **Zurückstufung.** Wer 6 Monate (Admin > Einstellungen, 0 = nie) kein neues Release hochlädt, wird wieder normales Mitglied. 14 Tage vorher kommt ein Hinweis per Mail und auf der Startseite. Es zählen nur neue, vollständige Releases. Gekauftes VIP bleibt unberührt.
+- Admin > User zeigt je Uploader Anzahl, letzten Upload und Frist, mit Filter "Nur Uploader".
+- **Blacklist beim NZB-Import.** Gesperrte NZB-Dateien werden jetzt gar nicht erst angelegt, sondern abgelehnt, beim Upload, im Admin und im Import-Ordner.
+
+Eine Datenbank-Wanderung (Tabelle `uploads`, zwei Spalten in `users`). Kein neuer .env-Eintrag.
+
+## [1.39.1] – 2026-12-30
+
+- **Die Zahl der Releases war viel zu hoch.** Startseite und Admin zählten jede Zeile der Tabelle, also auch angefangene Uploads, Verschleiertes und Spam, auf der Startseite sogar nur geschätzt. Jetzt zählt überall nur, was in der Suche erscheint: vollständig, mit Namen, kein Spam. Das gilt auch für "Heute neu", "Zuletzt gefunden" und die Zahl je Newsgroup.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.39.0] – 2026-12-30
+
+- **NZB-Import.** Manche Posts zeigen in der Gruppe nur Zufallstext, jeder Artikel mit anderem Absender. Daraus kann kein Indexer ein Release bauen, das kann nur die NZB des Uploaders. Solche NZB-Dateien lassen sich jetzt einlesen: Admin > NZB-Import (Upload), der Ordner `storage/app/nzb-import` (alle 5 Minuten) oder `php artisan indexer:import-nzb PFAD`.
+- Der Dateiname wird zum Namen des Releases, danach gelten die üblichen Regeln (Kategorie, Blacklist, Mindestgröße, PreDB, Cover).
+- Steht ein Passwort in der NZB, bleibt es erhalten und wird beim Download mitgeliefert. Solche Releases gelten nicht als "passwortgeschützt" und werden nicht gelöscht.
+- Doppelte werden erkannt: gleiche Artikel, oder gleicher Name bei gleicher Größe.
+
+Eine kleine Datenbank-Wanderung (eine Spalte in `releases`). Kein neuer .env-Eintrag nötig.
+
 ## [1.38.0] – 2026-12-30
 
 - **Newsgroup entfernen, Releases behalten.** Unter Admin > Newsgroups heißt der Knopf jetzt "Entfernen": Die Gruppe wird nicht mehr gelesen und verschwindet aus der Liste, ihre Releases bleiben in der Suche und lassen sich weiter laden. Bisher wurden sie mitgelöscht.
