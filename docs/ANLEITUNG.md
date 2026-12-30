@@ -414,7 +414,7 @@ Handy und Codes verloren: `php artisan indexer:2fa-reset deine@adresse`.
 - **Admin:**
   - Übersicht mit Zahlen, Betrieb (Crawler, Sicherung, Pre-Daten, Meldungen) und Server-Auslastung
   - User: VIP vergeben/entfernen, sperren, Admin machen
-  - Newsgroups: hinzufügen, pausieren, "Neu einlesen", löschen
+  - Newsgroups: hinzufügen, pausieren, "Neu einlesen", entfernen (Releases bleiben; endgültig löschen geht danach unter "Entfernte Gruppen")
   - Releases: Filter (auffällig, verschleiert, Spam, Passwort, unvollständig), Suche nach Name/Poster, Mehrfachauswahl
     (Umschalt+Klick für Bereiche) mit Freigeben, Spam, Löschen, "Poster sperren"; auch "auf alle Treffer anwenden"
   - PreDB, Meldungen, Blacklist, Zahlungen, Einladungen, Log

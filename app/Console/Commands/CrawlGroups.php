@@ -37,6 +37,12 @@ class CrawlGroups extends Command
                 $this->error("Gruppe \"$only\" nicht gefunden.");
                 return self::FAILURE;
             }
+            // Während eines Laufs im Admin entfernt: nicht wieder von vorn einlesen
+            if ($groups->every(fn ($g) => $g->removed)) {
+                $this->info("{$groups->first()->name} wurde im Admin entfernt.");
+                return self::SUCCESS;
+            }
+            $groups = $groups->reject(fn ($g) => $g->removed)->values();
         } else {
             $groups = Newsgroup::where('active', true)->orderBy('id')->get();
         }

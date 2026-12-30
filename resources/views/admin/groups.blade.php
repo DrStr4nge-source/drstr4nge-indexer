@@ -35,7 +35,7 @@
                                     <form method="POST" action="{{ route('admin.groups.toggle', $g) }}">@csrf<button class="tm-btn tm-btn-sm">{{ $g->active ? 'Pausieren' : 'Aktivieren' }}</button></form>
                                     <form method="POST" action="{{ route('admin.groups.obfuscated', $g) }}">@csrf<button class="tm-btn tm-btn-sm" title="Ausnahme von der Einstellung &quot;Verschleierte Releases nicht speichern&quot;: In dieser Gruppe trotzdem speichern, damit PAR2 und PreDB den echten Namen liefern können. Was danach keinen Namen hat, wird wieder gelöscht.">{{ $g->keep_obfuscated ? 'Verschleierte: an' : 'Verschleierte: aus' }}</button></form>
                                     <form method="POST" action="{{ route('admin.groups.reset', $g) }}" onsubmit="return confirm('Diese Gruppe beim nächsten Crawl mit {{ $g->backfillDays() > 0 ? $g->backfillDays() . ' Tagen Backfill' : 'dem Backfill nach Anzahl' }} neu einlesen?')">@csrf<button class="tm-btn tm-btn-sm" title="Nach einem Update: Artikel noch einmal lesen">Neu einlesen</button></form>
-                                    <form method="POST" action="{{ route('admin.groups.destroy', $g) }}" onsubmit="return confirm('Gruppe und alle Releases löschen?')">@csrf @method('DELETE')<button class="tm-btn tm-btn-sm tm-btn-danger">Löschen</button></form>
+                                    <form method="POST" action="{{ route('admin.groups.remove', $g) }}" onsubmit="return confirm('Gruppe entfernen? Sie wird nicht mehr gelesen, ihre Releases bleiben erhalten.')">@csrf<button class="tm-btn tm-btn-sm" title="Nicht mehr lesen, Releases behalten">Entfernen</button></form>
                                 </div>
                             </td>
                         </tr>
@@ -46,5 +46,30 @@
                 </table>
             </div>
         </section>
+        @if ($removed->isNotEmpty())
+        <section class="tm-panel" style="margin-top:14px">
+            <h2 class="tm-h2">Entfernte Gruppen</h2>
+            <p class="tm-muted tm-small" style="margin:8px 0 0">Werden nicht mehr gelesen. Ihre Releases bleiben in der Suche und lassen sich weiter laden.</p>
+            <div class="tm-table-wrap" style="margin-top:14px">
+                <table class="tm-table">
+                    <thead><tr><th>Gruppe</th><th class="num">Releases</th><th></th></tr></thead>
+                    <tbody>
+                    @foreach ($removed as $g)
+                        <tr>
+                            <td>{{ $g->name }}</td>
+                            <td class="num">{{ number_format($g->releases_count, 0, ',', '.') }}</td>
+                            <td class="num">
+                                <div class="tm-form-row" style="justify-content:flex-end;flex-wrap:nowrap">
+                                    <form method="POST" action="{{ route('admin.groups.restore', $g) }}">@csrf<button class="tm-btn tm-btn-sm">Wieder aufnehmen</button></form>
+                                    <form method="POST" action="{{ route('admin.groups.destroy', $g) }}" onsubmit="return confirm('Alle Releases dieser Gruppe endgültig löschen? Das lässt sich nicht rückgängig machen.')">@csrf @method('DELETE')<button class="tm-btn tm-btn-sm tm-btn-danger">Releases löschen</button></form>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        @endif
     </div>
 </x-app-layout>

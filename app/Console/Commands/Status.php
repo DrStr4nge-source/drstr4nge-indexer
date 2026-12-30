@@ -19,7 +19,7 @@ class Status extends Command
     public function handle(): int
     {
         $ago = fn ($ts) => $ts ? Format::ago(Carbon::createFromTimestamp((int) $ts)) : 'noch nie';
-        $groups = Newsgroup::orderBy('name')->get();
+        $groups = Newsgroup::where('removed', false)->orderBy('name')->get();
         $running = CrawlLock::running($groups->pluck('id'));
 
         $this->line('<options=bold>Crawler</>');

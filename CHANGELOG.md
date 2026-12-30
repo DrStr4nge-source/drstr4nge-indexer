@@ -2,6 +2,14 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.38.0] – 2026-12-30
+
+- **Newsgroup entfernen, Releases behalten.** Unter Admin > Newsgroups heißt der Knopf jetzt "Entfernen": Die Gruppe wird nicht mehr gelesen und verschwindet aus der Liste, ihre Releases bleiben in der Suche und lassen sich weiter laden. Bisher wurden sie mitgelöscht.
+- Neuer Abschnitt "Entfernte Gruppen": wieder aufnehmen, oder die Releases endgültig löschen (nur noch dort, mit Rückfrage). Wer eine entfernte Gruppe oben neu einträgt, nimmt sie ebenfalls wieder auf.
+- Ein gerade laufender Crawl der Gruppe hört beim nächsten Block auf.
+
+Eine kleine Datenbank-Wanderung (eine Spalte in `newsgroups`). Kein neuer .env-Eintrag.
+
 ## [1.37.5] – 2026-12-29
 
 - **Nach einem Neustart oder Absturz der Datenbank stand der Crawler bis zu zwei Stunden.** Endet eine Aufgabe, während die Datenbank weg ist, kann sie ihre Sperre im Zeitplan nicht lösen. 1.37.2 erkannte nur einen Neustart des ganzen Servers. Jetzt löst der Zeitplan die alten Sperren auch, wenn nur die Datenbank neu gestartet wurde.

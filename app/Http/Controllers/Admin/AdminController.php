@@ -93,16 +93,25 @@ class AdminController extends Controller
         // Release-Zahl je Gruppe kostet bei Millionen Releases Zeit: 5 Minuten zwischenspeichern
         $counts = \App\Support\Stats::remember('group_counts', fn () => Release::query()->selectRaw('newsgroup_id, count(*) as n')->groupBy('newsgroup_id')->pluck('n', 'newsgroup_id')->all());
         $groups = Newsgroup::orderBy('name')->get()->each(fn ($g) => $g->releases_count = $counts[$g->id] ?? 0);
-        return view('admin.groups', ['groups' => $groups, 'defaultDays' => (int) config('indexer.backfill_days')]);
+        [$removed, $groups] = $groups->partition('removed');
+        return view('admin.groups', ['groups' => $groups, 'removed' => $removed, 'defaultDays' => (int) config('indexer.backfill_days')]);
     }
 
     public function storeGroup(Request $request)
     {
         $request->merge(['name' => trim((string) $request->input('name'))]);
+        // Früher entfernte Gruppe: wieder aufnehmen, ihre Releases hängen noch daran
+        $old = Newsgroup::where('name', $request->input('name'))->where('removed', true)->first();
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9][A-Za-z0-9.+_\-]*$/', 'unique:newsgroups,name'],
+            'name' => ['required', 'string', 'max:255', 'regex:/^[A-Za-z0-9][A-Za-z0-9.+_\-]*$/', \Illuminate\Validation\Rule::unique('newsgroups', 'name')->ignore($old?->id)],
             'backfill_days' => 'nullable|integer|min:0|max:5000',
         ], ['name.regex' => 'Nur ein Gruppenname wie alt.binaries.example (Buchstaben, Ziffern, . + _ -), ohne Leerzeichen oder Zeilenumbruch.']);
+        if ($old) {
+            if (($data['backfill_days'] ?? null) !== null) {
+                $old->update(['backfill_days' => (int) $data['backfill_days']]);
+            }
+            return $this->restoreGroup($old);
+        }
         Newsgroup::create(['name' => $data['name'], 'backfill_days' => self::days($data['backfill_days'] ?? null)]);
         return back();
     }
@@ -134,6 +143,7 @@ class AdminController extends Controller
 
     public function toggleGroup(Newsgroup $group)
     {
+        abort_if($group->removed, 409);
         $group->update(['active' => !$group->active]);
         return back();
     }
@@ -145,11 +155,32 @@ class AdminController extends Controller
         return back()->with('status', "{$group->name} wird beim nächsten Crawl neu eingelesen.");
     }
 
+    /** Gruppe aus dem Crawler nehmen, Releases behalten. Bleiben suchbar und ladbar. */
+    public function removeGroup(Newsgroup $group)
+    {
+        if (!$group->releases()->exists()) {
+            $group->delete();
+            return back()->with('status', "{$group->name} entfernt.");
+        }
+        // last_article = 0 beendet auch einen gerade laufenden Crawl dieser Gruppe
+        $group->update(['removed' => true, 'active' => false, 'last_article' => 0, 'backfill_ranges' => null, 'backfill_claims' => null]);
+        return back()->with('status', "{$group->name} entfernt. Die Releases bleiben erhalten.");
+    }
+
+    /** Entfernte Gruppe wieder aufnehmen: startet wie eine neue, vorhandene Releases werden weitergeführt. */
+    public function restoreGroup(Newsgroup $group)
+    {
+        $group->update(['removed' => false, 'active' => true, 'last_article' => 0, 'backfill_ranges' => null, 'backfill_claims' => null]);
+        return back()->with('status', "{$group->name} ist wieder aktiv und wird beim nächsten Crawl eingelesen.");
+    }
+
+    /** Endgültig: Gruppe samt aller Releases. Nur für vorher entfernte Gruppen, damit ein Fehlklick nichts kostet. */
     public function destroyGroup(Newsgroup $group)
     {
+        abort_unless($group->removed, 409, 'Die Gruppe zuerst entfernen.');
         $group->releases()->select('id')->chunkById(1000, fn ($c) => \App\Services\Search\ReleaseIndex::remove($c->pluck('id')->all()));
         $group->delete();
-        return back();
+        return back()->with('status', "{$group->name} und alle ihre Releases gelöscht.");
     }
 
     public function payments()
