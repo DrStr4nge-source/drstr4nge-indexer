@@ -248,6 +248,10 @@ update_main() {
     if ! command -v rsync >/dev/null; then
         apt-get install -y rsync >/dev/null && ok "rsync installiert" || warn "rsync nicht installiert (nur für Kopie auf zweiten Server nötig)"
     fi
+    # bsdtar packt RAR-Archive mit gesammelten NZBs aus (ZIP kann PHP selbst)
+    if ! command -v bsdtar >/dev/null; then
+        apt-get install -y libarchive-tools >/dev/null 2>&1 && ok "bsdtar installiert (RAR beim NZB-Import)" || warn "bsdtar nicht installiert, RAR geht beim NZB-Import nicht (von Hand: apt install libarchive-tools)"
+    fi
     install_rclone
 
     # Zeitlimits: nginx und PHP auf 300 Sekunden, sonst 502/504 bei großen Seiten

@@ -23,6 +23,9 @@ class NzbImport
 
     private const MAX_BYTES = 200 * 1048576;
 
+    /** So lange liest die Webseite selbst ein, den Rest übernimmt der Zeitplan */
+    public const WEB_SECONDS = 45;
+
     public function __construct(private ReleaseBuilder $builder)
     {
     }
@@ -51,6 +54,58 @@ class NzbImport
             // Auch Datenbankfehler sind RuntimeExceptions: deren Text ist lang und enthält die ganze Abfrage
             $res = [self::FEHLER, mb_substr($e->getMessage(), 0, 200), null];
         }
+        return $this->note($filename, $res, $user);
+    }
+
+    /**
+     * Archiv (ZIP, RAR) mit gesammelten NZB-Dateien einlesen.
+     * @param  float|null  $until  Danach nichts mehr einlesen: der Rest kommt in die Warteschlange (Webseite darf nicht minutenlang hängen)
+     * @param  callable|null  $each  fn (string $ergebnis, string $text, string $datei) je NZB
+     * @return array{0:array<string,int>,1:int,2:bool} [Zähler, Anzahl in der Warteschlange, Archiv lesbar]
+     */
+    public function archive(string $path, string $filename, ?User $user = null, ?float $until = null, ?callable $each = null): array
+    {
+        $zahl = self::ZAEHLER;
+        try {
+            [$dir, $files] = NzbArchive::extract($path, $filename, sys_get_temp_dir());
+        } catch (\RuntimeException $e) {
+            $res = $this->note($filename, [self::FEHLER, mb_substr($e->getMessage(), 0, 200), null], $user);
+            $each && $each($res[0], $res[1], $path);
+            $zahl[self::FEHLER]++;
+            return [$zahl, 0, false];
+        }
+        $later = 0;
+        try {
+            foreach ($files as $f) {
+                if ($until !== null && microtime(true) >= $until && self::enqueue($f, basename($f), $user)) {
+                    $later++;
+                    continue;
+                }
+                $res = $this->file($f, null, $user);
+                $zahl[$res[0]]++;
+                $each && $each($res[0], $res[1], $f);
+            }
+        } finally {
+            NzbArchive::delete($dir);
+        }
+        return [$zahl, $later, true];
+    }
+
+    /** Ordner für Dateien, die der Zeitplan noch einlesen soll: warteschlange/<User-ID, 0 = Admin>/<Zufall>/<Name>.nzb */
+    public static function queue(): string
+    {
+        return self::folder() . '/warteschlange';
+    }
+
+    private static function enqueue(string $path, string $name, ?User $user): bool
+    {
+        $dir = self::queue() . '/' . ($user?->id ?? 0) . '/' . bin2hex(random_bytes(6));
+        return @mkdir($dir, 0775, true) && @rename($path, "$dir/$name");
+    }
+
+    /** Ergebnis festhalten: Liste im Admin, und beim Uploader seine eigene */
+    private function note(string $filename, array $res, ?User $user): array
+    {
         $last = (array) Cache::get('nzb-import.last', []);
         array_unshift($last, ['zeit' => time(), 'datei' => mb_substr(SubjectParser::utf8($filename), 0, 200), 'ergebnis' => $res[0], 'text' => $res[1], 'von' => $user?->name]);
         Cache::forever('nzb-import.last', array_slice($last, 0, 50));
@@ -70,14 +125,27 @@ class NzbImport
     public function uploaded(Request $request, ?User $user = null): string
     {
         $request->validate(['nzb' => 'required|array', 'nzb.*' => 'required|file'], [
-            'nzb.required' => 'Bitte mindestens eine NZB-Datei auswählen.',
+            'nzb.required' => 'Bitte mindestens eine Datei auswählen.',
             'nzb.*.uploaded' => 'Eine Datei ist zu groß für den Upload.',
         ]);
         $zahl = self::ZAEHLER;
+        $later = 0;
+        $until = microtime(true) + self::WEB_SECONDS;
         foreach ($request->file('nzb') as $f) {
-            $zahl[$this->file($f->getRealPath(), $f->getClientOriginalName(), $user)[0]]++;
+            [$path, $name] = [$f->getRealPath(), $f->getClientOriginalName()];
+            if (NzbArchive::kind($path) === null) {
+                $zahl[$this->file($path, $name, $user)[0]]++;
+                continue;
+            }
+            [$z, $l] = $this->archive($path, $name, $user, $until);
+            $later += $l;
+            foreach ($z as $k => $n) {
+                $zahl[$k] += $n;
+            }
         }
-        return self::summary($zahl);
+        // Nach der Antwort an den Browser: Der Uploader wartet nicht auf die Cover
+        app()->terminating(fn () => self::showNow($zahl[self::NEU]));
+        return self::summary($zahl) . ($later ? " Weitere $later werden in den nächsten Minuten eingelesen." : '');
     }
 
     public static function summary(array $zahl): string
@@ -120,10 +188,16 @@ class NzbImport
             return [self::DOPPELT, $old->name, $old];
         }
 
-        $obf = !SubjectParser::meaningful($name);
-        // Verschleierter Name: nur Absender-Regeln. Die Namens-Regeln greifen, sobald der echte Name gefunden ist.
-        if (Blacklist::matches($nzb['poster'], $obf ? null : $name)) {
+        // Alles, was angenommen wird, ist sofort zu sehen. Was nicht zu sehen wäre, wird mit Grund abgelehnt.
+        if (!SubjectParser::meaningful($name)) {
+            throw new \RuntimeException('Kein lesbarer Name. Bitte die NZB-Datei nach dem Release benennen.');
+        }
+        if (Blacklist::matches($nzb['poster'], $name)) {
             return [self::GESPERRT, $name, null];
+        }
+        $completion = min(100, (int) floor($have / $total * 100));
+        if ($completion < (int) config('indexer.min_completion')) {
+            throw new \RuntimeException("Die NZB ist unvollständig: $completion %.");
         }
         $rel = new Release([
             'guid' => $guid,
@@ -131,27 +205,39 @@ class NzbImport
             'name' => mb_substr($name, 0, 500),
             'poster' => mb_substr($nzb['poster'], 0, 255),
             'size' => $size,
-            'completion' => min(100, (int) floor($have / $total * 100)),
+            'completion' => $completion,
             'files' => $nzb['files'],
             'files_expected' => count($nzb['files']),
-            'posted_at' => Carbon::createFromTimestamp($nzb['date'] > 0 ? min(time(), $nzb['date']) : time()),
-            'obfuscated' => $obf,
+            'posted_at' => now(),   // danach sortieren Startseite, Suche und RSS: neu hochgeladen = ganz oben
+            'nzb_date' => Carbon::createFromTimestamp($nzb['date'] > 0 ? min(time(), $nzb['date']) : time()),
+            'obfuscated' => false,
             'status' => 'ok',
             'nzb_password' => $password,
-            // Mit Name und Passwort gibt es nichts mehr zu prüfen. Sonst sucht indexer:inspect Namen und Verschlüsselung.
-            'inspected' => !$obf && $password !== null,
+            // Mit Passwort gibt es nichts mehr zu prüfen. Sonst sucht indexer:inspect nach Verschlüsselung.
+            'inspected' => $password !== null,
         ]);
         $this->builder->classify($rel);
+        if ($rel->status !== 'ok') {
+            throw new \RuntimeException('Abgelehnt: nur ausführbare Dateien oder ein Spam-Wort im Namen.');
+        }
         $rel->save();
+        return [self::NEU, $rel->name, $rel];
+    }
 
-        $hinweis = match (true) {
-            $rel->completion < (int) config('indexer.min_completion') => " (unvollständig: {$rel->completion} %, unsichtbar)",
-            $rel->status === 'spam' => ' (Spam oder zu klein, unsichtbar)',
-            $rel->status !== 'ok' => ' (passwortgeschützt, aber kein Passwort in der NZB, unsichtbar)',
-            $obf => ' (kein lesbarer Name, wird noch geprüft)',
-            default => '',
-        };
-        return [self::NEU, $rel->name . $hinweis, $rel];
+    /** Startseite auffrischen und Cover holen, statt auf den Zeitplan (alle 30 Minuten) zu warten. */
+    public static function showNow(int $new): void
+    {
+        if ($new < 1) {
+            return;
+        }
+        $keys = ['home.zahlen.v2', 'home.movies.v2', 'home.shows.v2'];
+        array_map(Cache::forget(...), $keys);
+        try {
+            \Illuminate\Support\Facades\Artisan::call('indexer:metadata', ['--limit' => min(200, $new), '--details' => 0]);
+            array_map(Cache::forget(...), $keys);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Cover nach dem NZB-Import nicht geholt: ' . $e->getMessage()); // der Zeitplan holt es nach
+        }
     }
 
     /** Erste Gruppe, die der Indexer kennt. Sonst als entfernte Gruppe anlegen: Name für die NZB, aber kein Crawl. */
@@ -267,7 +353,7 @@ class NzbImport
             $name = $p['file'];
         } else {
             // Ohne Teilezähler: Text in Anführungszeichen, sonst der ganze Betreff
-            $name = preg_match('/"([^"]+)"/', $subject, $m) ? $m[1] : (string) preg_replace('/\s*\byEnc\b.*$/i', '', $subject);
+            $name = preg_match('/"([^"]+)"/', $subject, $m) ? $m[1] : (string) preg_replace('/\s*\byEnc\b.*$|\s*\(\d+\/\d+\)\s*$/i', '', $subject);
         }
         $name = $base = mb_substr(trim($name) ?: 'datei', 0, 240);
         for ($i = 2; isset($files[$name]); $i++) {

@@ -16,7 +16,7 @@ class NzbImportController extends Controller
         return view('admin.nzb-import', [
             'ordner' => $ordner,
             'schreibbar' => is_writable($ordner),
-            'wartend' => is_dir($ordner) ? count(ImportNzb::files($ordner)) : 0,
+            'wartend' => is_dir($ordner) ? count(ImportNzb::files($ordner)) + count(glob(NzbImport::queue() . '/*/*/*.*') ?: []) : 0,
             'fehler' => count(glob("$ordner/fehler/*") ?: []),
             'letzte' => (array) Cache::get('nzb-import.last', []),
             'max' => ini_get('upload_max_filesize'),

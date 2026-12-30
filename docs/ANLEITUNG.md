@@ -300,6 +300,8 @@ Für Posts, die in der Gruppe nur Zufallstext zeigen. Lies nur NZB-Dateien ein, 
 - **Viele:** Dateien in `storage/app/nzb-import` legen (anderer Ordner: `INDEXER_NZB_IMPORT_PATH`). Alle 5 Minuten wird eingelesen und die Datei dort gelöscht. Fehlerhafte landen in `fehler/`.
 - **Von Hand:** `sudo -u www-data php artisan indexer:import-nzb /pfad/zum/ordner` (dort wird nichts gelöscht).
 
+Alle drei Wege nehmen auch gesammelte NZBs als ZIP oder RAR (ohne Passwort, nicht geteilt).
+
 Der Dateiname wird zum Namen des Releases. Ein Passwort in der NZB (oder als `Name{{passwort}}.nzb`) wird beim Download mitgeliefert.
 
 ## Uploader

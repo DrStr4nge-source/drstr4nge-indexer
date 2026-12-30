@@ -58,6 +58,7 @@ class CleanupReleases extends Command
             $small += $this->purge(Release::whereIn('category_id', $cats)
                 ->where('size', '<', $limit)
                 ->where('completion', '>=', $min)->where('locked', false)
+                ->whereNull('nzb_date')   // eingelesene NZBs: hat jemand bewusst hochgeladen
                 // Upload-Zeit (posted_at): updated_at ändern Metadaten-/PreDB-Abgleich ständig, created_at ist beim Backfill ganz frisch
                 ->where('posted_at', '<', now()->subHours(max(1, (int) config('indexer.delete_small_hours')))), 'zu klein');
         }

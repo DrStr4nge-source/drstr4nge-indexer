@@ -259,11 +259,11 @@ class ReleaseBuilder
             $names,
             (int) $rel->size,
             Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name),
-            Classifier::minSize((int) $rel->category_id),   // Filme/Serien: mindestens 120 MB
+            $rel->isImported() ? 0 : Classifier::minSize((int) $rel->category_id),   // Filme/Serien: mindestens 120 MB, nicht bei eingelesenen NZBs
             (array) config('indexer.spam_words')
         );
-        if ($new === 'passworded' && $rel->nzb_password) {
-            $new = 'ok'; // das Passwort ist bekannt und steht in der ausgelieferten NZB
+        if ($new === 'passworded' && ($rel->nzb_password || $rel->isImported())) {
+            $new = 'ok'; // nur das Wort im Namen. Ob das Archiv wirklich verschlüsselt ist, prüft indexer:inspect
         }
         // Ein bei der Prüfung gefundenes "passworded" nicht durch spätere Batches zurücksetzen
         $rel->status = ($new === 'ok' && $rel->inspected) ? $rel->status : $new;

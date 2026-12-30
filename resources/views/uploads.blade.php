@@ -2,14 +2,14 @@
     <x-slot name="title">Hochladen</x-slot>
     <x-slot name="header"><h1 class="tm-h1">Hochladen</h1></x-slot>
     <section class="tm-panel">
-        <p class="tm-muted tm-small" style="margin:0 0 12px">NZB-Dateien auswählen und abschicken. Der Name der Datei wird zum Namen des Releases, das Release ist sofort sichtbar.
+        <p class="tm-muted tm-small" style="margin:0 0 12px">NZB-Dateien oder ein Archiv mit gesammelten NZBs auswählen und abschicken. Der Name der NZB-Datei wird zum Namen des Releases, das Release steht sofort ganz oben.
             Steht ein Passwort in der NZB, wird es beim Download mitgeliefert. Was auf der Blacklist steht, wird abgelehnt.</p>
         <form method="POST" action="{{ route('uploads.store') }}" enctype="multipart/form-data" class="tm-form-row">@csrf
-            <input class="tm-input grow" type="file" name="nzb[]" accept=".nzb" multiple required aria-label="NZB-Dateien">
+            <input class="tm-input grow" type="file" name="nzb[]" accept=".nzb,.zip,.rar" multiple required aria-label="NZB-Dateien oder Archive">
             <button class="tm-btn tm-btn-primary">Hochladen</button>
         </form>
         @foreach ($errors->all() as $e)<ul class="tm-error"><li>{{ $e }}</li></ul>@endforeach
-        <p class="tm-muted tm-small" style="margin:8px 0 0">Höchstens {{ $maxDateien }} Dateien und zusammen {{ $max }}B auf einmal.</p>
+        <p class="tm-muted tm-small" style="margin:8px 0 0">NZB einzeln oder gesammelt als ZIP oder RAR (ohne Passwort, nicht geteilt). Höchstens {{ $maxDateien }} Dateien und zusammen {{ $max }}B auf einmal.</p>
         @if ($tmEnde = $user->uploaderDeadline())
             <p class="tm-small" style="margin:12px 0 0">Du bleibst Uploader bis mindestens {{ \App\Support\Format::dt($tmEnde, 'd.m.Y') }}. Jedes neue, vollständige Release verlängert das auf {{ \App\Models\User::uploaderMonths() }} Monate ab Upload.</p>
         @endif

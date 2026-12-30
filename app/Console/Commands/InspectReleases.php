@@ -132,8 +132,8 @@ class InspectReleases extends Command
         // 3) Mit den echten Dateinamen neu einordnen
         $rel->category_id = \App\Services\Categorizer::detect($rel->name, $names);
         if (!$rel->locked && $rel->status === 'ok') {
-            $rel->status = Classifier::status($rel->name, $names, (int) $rel->size, \App\Models\Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name), Classifier::minSize((int) $rel->category_id), (array) config('indexer.spam_words'));
-            if ($rel->status === 'passworded' && $rel->nzb_password) {
+            $rel->status = Classifier::status($rel->name, $names, (int) $rel->size, \App\Models\Blacklist::matches($rel->poster, $rel->obfuscated ? null : $rel->name), $rel->isImported() ? 0 : Classifier::minSize((int) $rel->category_id), (array) config('indexer.spam_words'));
+            if ($rel->status === 'passworded' && ($rel->nzb_password || $rel->isImported())) {
                 $rel->status = 'ok';
             }
         }

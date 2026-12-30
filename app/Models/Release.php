@@ -7,7 +7,7 @@ class Release extends Model
     protected $guarded = [];
     protected $hidden = ['nzb_password'];
     protected $casts = [
-        'files' => \App\Casts\ReleaseFiles::class, 'posted_at' => 'datetime',
+        'files' => \App\Casts\ReleaseFiles::class, 'posted_at' => 'datetime', 'nzb_date' => 'datetime',
         'obfuscated' => 'boolean', 'real_exact' => 'boolean', 'inspected' => 'boolean', 'locked' => 'boolean', 'meta_checked' => 'boolean',
     ];
 
@@ -29,6 +29,12 @@ class Release extends Model
     public function newsgroup() { return $this->belongsTo(Newsgroup::class); }
     public function media() { return $this->belongsTo(Media::class); }
     public function pre() { return $this->belongsTo(Predb::class, 'pre_id'); }
+
+    /** Aus einer NZB eingelesen (Uploader, Admin), nicht vom Crawler gefunden */
+    public function isImported(): bool
+    {
+        return $this->nzb_date !== null;
+    }
 
     /** Nur Releases, die User sehen dürfen: komplett, kein Spam, nicht passwortgeschützt, Name bekannt. */
     /**

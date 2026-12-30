@@ -9,7 +9,7 @@ class Nzb
 {
     public static function build(Release $r): string
     {
-        return self::xml((string) $r->name, (string) $r->poster, (int) $r->posted_at?->timestamp, (string) $r->newsgroup?->name, $r->files, $r->nzb_password);
+        return self::xml((string) $r->name, (string) $r->poster, (int) ($r->nzb_date ?? $r->posted_at)?->timestamp, (string) $r->newsgroup?->name, $r->files, $r->nzb_password);
     }
 
     /** NZB 1.1 aus der Artikel-Liste: [Dateiname => ['total' => n, 'segs' => [nr => ['id' => ..., 'bytes' => ...]]]] */

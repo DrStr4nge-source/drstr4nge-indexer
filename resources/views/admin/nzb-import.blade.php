@@ -7,16 +7,16 @@
             <p class="tm-muted tm-small" style="margin:0 0 12px">Macht aus fertigen NZB-Dateien Releases. Nötig bei Posts, deren Artikel in der Gruppe nur Zufallstext zeigen.
                 Der Name der Datei wird zum Namen des Releases. Steht ein Passwort in der NZB, bleibt es erhalten und wird beim Download mitgeliefert.</p>
             <form method="POST" action="{{ route('admin.nzb.store') }}" enctype="multipart/form-data" class="tm-form-row">@csrf
-                <input class="tm-input grow" type="file" name="nzb[]" accept=".nzb" multiple required aria-label="NZB-Dateien">
+                <input class="tm-input grow" type="file" name="nzb[]" accept=".nzb,.zip,.rar" multiple required aria-label="NZB-Dateien oder Archive">
                 <button class="tm-btn tm-btn-primary">Einlesen</button>
             </form>
             @foreach ($errors->all() as $e)<ul class="tm-error"><li>{{ $e }}</li></ul>@endforeach
-            <p class="tm-muted tm-small" style="margin:8px 0 0">Höchstens {{ $maxDateien }} Dateien und zusammen {{ $max }}B auf einmal.</p>
+            <p class="tm-muted tm-small" style="margin:8px 0 0">NZB einzeln oder gesammelt als ZIP oder RAR (ohne Passwort, nicht geteilt). Höchstens {{ $maxDateien }} Dateien und zusammen {{ $max }}B auf einmal.</p>
         </section>
         <section class="tm-panel" style="margin-top:14px">
             <h2 class="tm-h2">Viele auf einmal: Import-Ordner</h2>
             <p class="tm-small" style="margin:8px 0 0"><code>{{ $ordner }}</code></p>
-            <p class="tm-muted tm-small" style="margin:8px 0 0">Wird alle 5 Minuten eingelesen, auch Unterordner. Eingelesene Dateien werden dort gelöscht, fehlerhafte und von der Blacklist gesperrte landen im Unterordner "fehler".
+            <p class="tm-muted tm-small" style="margin:8px 0 0">Wird alle 5 Minuten eingelesen, auch Unterordner und Archive (ZIP, RAR). Eingelesene Dateien werden dort gelöscht, fehlerhafte und von der Blacklist gesperrte landen im Unterordner "fehler".
                 Wartend: {{ $wartend }}, fehlerhaft: {{ $fehler }}.</p>
             @unless ($schreibbar)<ul class="tm-error"><li>Der Ordner ist für den Webserver nicht beschreibbar.</li></ul>@endunless
         </section>

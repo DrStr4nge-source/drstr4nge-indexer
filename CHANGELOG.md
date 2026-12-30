@@ -2,6 +2,23 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.42.1] – 2026-12-30
+
+- **Hochgeladene NZBs stehen sofort ganz oben.** Bisher wurden sie nach dem alten Usenet-Datum einsortiert: Ein Film vom November fehlte bei "Gerade reingekommen", und Radarr und Sonarr sahen ihn nicht als neu. Jetzt zählt der Zeitpunkt des Hochladens, das echte Datum steht weiter in der NZB. Schon hochgeladene Releases rückt das Update nach oben.
+- Startseite und Zähler werden nach einem Upload sofort aufgefrischt, Cover und Filminfos gleich danach geholt statt erst mit dem nächsten Zeitplan.
+- Außer der Blacklist blendet nichts mehr still aus: Die Mindestgröße gilt für hochgeladene NZBs nicht. Unvollständige NZBs und solche ohne lesbaren Namen werden mit Grund abgelehnt.
+
+Eine kleine Datenbank-Wanderung (eine Spalte in `releases`). Kein neuer .env-Eintrag.
+
+## [1.42.0] – 2026-12-30
+
+- **Gesammelte NZBs als ZIP oder RAR.** Uploader und Admins können ein Archiv mit vielen NZB-Dateien auf einmal hochladen, der Import-Ordner und `indexer:import-nzb` nehmen Archive ebenfalls. Jede NZB darin wird einzeln geprüft (Blacklist, Doppelte) und einzeln angerechnet.
+- Große Archive halten die Webseite nicht auf: Nach 45 Sekunden übernimmt der Zeitplan den Rest.
+- Grenzen: höchstens 2.000 NZBs und 1 GB ausgepackt je Archiv. Archive mit Passwort und geteilte RARs werden abgelehnt.
+- Für RAR installiert `update.sh` das Paket `libarchive-tools`.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
 ## [1.41.1] – 2026-12-30
 
 - **"Test-Mail schicken" meldete immer Erfolg.** Auch wenn der Mailversand abgeschaltet war (`MAIL_MAILER=log`) oder der Mailserver ablehnte. Jetzt steht dort, ob die Mail angenommen wurde, und sonst der Grund.

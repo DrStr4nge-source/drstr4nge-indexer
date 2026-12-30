@@ -329,7 +329,7 @@ ask_settings() {
 install_base() {
     info "Basis-Pakete"
     apt-get update -y
-    apt-get install -y ca-certificates curl gnupg unzip git software-properties-common acl cron openssl rsync
+    apt-get install -y ca-certificates curl gnupg unzip git software-properties-common acl cron openssl rsync libarchive-tools
     install_rclone
     ok "Basis-Pakete installiert"
 }
