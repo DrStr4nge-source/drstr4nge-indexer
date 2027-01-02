@@ -34,7 +34,7 @@ class UploaderApplicationController extends Controller
         });
         if ($ok) {
             UploaderApplication::mail(User::where('is_admin', true)->pluck('email')->all(), 'Neue Uploader-Bewerbung',
-                "{$u->name} möchte Uploader werden:\n\n{$data['text']}\n\nEntscheiden: " . route('admin.applications'));
+                "{$u->name} möchte Uploader werden:\n\n{$data['text']}\n\nEntscheiden: " . \App\Support\SiteUrl::route('admin.applications'));
         }
         return redirect()->route('uploader.apply')->with('status', $ok ? 'Danke! Deine Bewerbung ist angekommen.' : 'Du kannst dich gerade nicht bewerben.');
     }

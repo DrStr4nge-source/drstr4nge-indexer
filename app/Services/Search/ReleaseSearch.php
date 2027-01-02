@@ -19,6 +19,7 @@ class ReleaseSearch
     public static function run(?string $q, array $categories, ?int $maxAgeDays, int $offset, int $limit, ?callable $extra = null): array
     {
         $q = trim((string) $q);
+        $offset = min($offset, 10000); // weiter hinten blättert niemand, es kostet die Datenbank aber viel
         if ($q !== '' && $extra === null && ReleaseIndex::enabled()) {
             try {
                 $after = $maxAgeDays !== null ? now()->subDays($maxAgeDays)->getTimestamp() : null;

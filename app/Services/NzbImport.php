@@ -23,6 +23,12 @@ class NzbImport
 
     private const MAX_BYTES = 200 * 1048576;
 
+    /** Mehr Artikel sprengen den Arbeitsspeicher (400.000 sind je nach Artikelgröße 100 bis 300 GB) */
+    private const MAX_SEGMENTS = 400000;
+
+    /** Über die Webseite ausgepackt höchstens so viel, im Import-Ordner mehr (NzbArchive::MAX_BYTES) */
+    private const WEB_ARCHIVE_BYTES = 300 * 1048576;
+
     /** So lange liest die Webseite selbst ein, den Rest übernimmt der Zeitplan */
     public const WEB_SECONDS = 45;
 
@@ -67,7 +73,7 @@ class NzbImport
     {
         $zahl = self::ZAEHLER;
         try {
-            [$dir, $files] = NzbArchive::extract($path, $filename, sys_get_temp_dir());
+            [$dir, $files] = NzbArchive::extract($path, $filename, sys_get_temp_dir(), $until === null ? NzbArchive::MAX_BYTES : self::WEB_ARCHIVE_BYTES);
         } catch (\RuntimeException $e) {
             $res = $this->note($filename, [self::FEHLER, mb_substr($e->getMessage(), 0, 200), null], $user);
             $each && $each($res[0], $res[1], $path);
@@ -276,6 +282,7 @@ class NzbImport
         $out = ['name' => null, 'password' => null, 'poster' => '', 'date' => 0, 'groups' => [], 'files' => []];
         $file = $segs = null;
         $subject = '';
+        $count = 0;
         $before = libxml_use_internal_errors(true);
         $x = new \XMLReader();
         try {
@@ -317,6 +324,9 @@ class NzbImport
                     case 'segment':
                         $id = trim($x->readString(), "<> \t\r\n");
                         $nr = (int) $x->getAttribute('number');
+                        if (++$count > self::MAX_SEGMENTS) {
+                            throw new \RuntimeException('Die NZB hat zu viele Artikel (höchstens ' . number_format(self::MAX_SEGMENTS, 0, ',', '.') . ').');
+                        }
                         if ($segs !== null && $nr > 0 && $nr <= 1000000 && preg_match('/^[^\s<>]{3,250}$/D', $id)) {
                             $segs[$nr] = ['id' => $id, 'bytes' => max(0, (int) $x->getAttribute('bytes'))];
                         }

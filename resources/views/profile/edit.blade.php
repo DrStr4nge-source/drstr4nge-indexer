@@ -17,6 +17,11 @@
                     <input class="tm-input" id="email" type="email" name="email" value="{{ old('email', $user->email) }}" required autocomplete="username">
                     @error('email')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
                 </div>
+                <div>
+                    <label class="tm-label" for="email_password">Aktuelles Passwort (nur für eine neue E-Mail nötig)</label>
+                    <input class="tm-input" id="email_password" type="password" name="current_password" autocomplete="current-password">
+                    @error('email_password')<ul class="tm-error"><li>{{ $message }}</li></ul>@enderror
+                </div>
                 <div><button class="tm-btn tm-btn-primary">Speichern</button></div>
             </form>
         </section>

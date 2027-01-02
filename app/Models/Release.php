@@ -82,7 +82,8 @@ class Release extends Model
 
     public function scopeSearch($q, ?string $term)
     {
-        foreach (preg_split('/[\s.]+/', trim((string) $term), -1, PREG_SPLIT_NO_EMPTY) as $w) {
+        // Höchstens 16 Wörter wie bei Manticore: sonst legt eine endlose Suche die Datenbank lahm
+        foreach (array_slice(preg_split('/[\s.]+/', trim(mb_substr((string) $term, 0, 500)), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 16) as $w) {
             $q->where('name', 'like', '%' . addcslashes($w, '%_') . '%');
         }
         return $q;

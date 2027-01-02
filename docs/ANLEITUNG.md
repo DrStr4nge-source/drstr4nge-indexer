@@ -450,6 +450,7 @@ Handy und Codes verloren: `php artisan indexer:2fa-reset deine@adresse`.
 - Passwort-Erkennung findet nur, was im RAR-Header steht. Passwörter in 7z/ZIP-Archiven werden nicht erkannt.
 - Metadaten gibt es nur für Filme und Serien, und nur wenn Titel und Jahr im Namen stehen. Anime-Namen werden schlechter erkannt.
 - Ohne Manticore wird die LIKE-Suche bei sehr vielen Releases (Millionen) langsam. Dann Manticore einschalten.
+- Zu viele falsche Zwei-Faktor-Codes, Admin gesperrt: `sudo -u www-data php artisan indexer:2fa-entsperren`.
 - Kein Mail-Versand eingerichtet: "Passwort vergessen" und Bestätigungs-Mails funktionieren erst mit SMTP-Daten in der `.env`.
 - Sonarr/Radarr finden nur etwas, wenn Newsgroups mit Serien bzw. Filmen gecrawlt werden.
 

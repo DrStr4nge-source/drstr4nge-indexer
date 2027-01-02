@@ -31,6 +31,12 @@ class NzbArchive
         if (preg_match('/\.part\d+\.rar$/i', $filename)) {
             throw new \RuntimeException('Geteilte RAR-Archive gehen nicht. Bitte als ein Archiv packen.');
         }
+        // Reste abgebrochener Läufe wegräumen
+        foreach (glob("$base/nzb-aus-*", GLOB_ONLYDIR) ?: [] as $alt) {
+            if ((int) @filemtime($alt) < time() - 7200) {
+                self::delete($alt);
+            }
+        }
         $dir = $base . '/nzb-aus-' . bin2hex(random_bytes(8));
         if (!@mkdir($dir, 0700, true)) {
             throw new \RuntimeException('Der Ordner zum Auspacken lässt sich nicht anlegen.');

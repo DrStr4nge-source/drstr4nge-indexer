@@ -538,6 +538,8 @@ configure_env() {
     set_env APP_ENV production
     set_env APP_DEBUG false
     set_env APP_URL "${scheme}://${DOMAIN}"
+    # Fremde Domainnamen abweisen. Bei einer IP nicht: dann ist die spätere Domain noch unbekannt
+    [[ "$DOMAIN" =~ ^[0-9.:]+$ || "$DOMAIN" != *.* ]] || set_env INDEXER_HOSTS "$DOMAIN"
     set_env DB_CONNECTION mariadb
     set_env DB_HOST 127.0.0.1
     set_env DB_PORT 3306

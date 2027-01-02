@@ -39,7 +39,8 @@ backup_database() {
     pass="$(grep -m1 '^DB_PASSWORD=' "$APP_DIR/.env" | cut -d= -f2- | tr -d '"'"'"'')"
     host="$(grep -m1 '^DB_HOST=' "$APP_DIR/.env" | cut -d= -f2- | tr -d '"'"'"'')"
     [[ -n "$name" ]] || { warn "Keine Datenbank in der .env gefunden"; return 1; }
-    mb="$(mysql -N -B -h "${host:-127.0.0.1}" -u "$benutzer" -p"$pass" -e \
+    local -x MYSQL_PWD="$pass"   # nicht als Argument: das sähe jeder Benutzer des Servers in "ps"
+    mb="$(mysql -N -B -h "${host:-127.0.0.1}" -u "$benutzer" -e \
         "select round(sum(data_length+index_length)/1024/1024) from information_schema.tables where table_schema='$name'" 2>/dev/null || echo '')"
     if [[ -z "$mb" ]]; then
         warn "Größe der Datenbank nicht feststellbar, Abzug übersprungen"
@@ -55,7 +56,7 @@ backup_database() {
         # Releases holt der Crawler notfalls wieder.
         while read -r gross; do
             [[ -n "$gross" ]] && ohne+=("--ignore-table=$name.$gross")
-        done < <(mysql -N -B -h "${host:-127.0.0.1}" -u "$benutzer" -p"$pass" -e \
+        done < <(mysql -N -B -h "${host:-127.0.0.1}" -u "$benutzer" -e \
             "select table_name from information_schema.tables where table_schema='$name' and (data_length+index_length)/1024/1024 > ${BACKUP_TABLE_MAX_MB:-200} order by data_length desc" 2>/dev/null || true)
         if ((${#ohne[@]} == 0)); then
             warn "Datenbank ist ${mb} MB (Grenze ${max} MB): kein Abzug. Mit BACKUP_DB_MAX_MB=... erzwingbar."
@@ -66,7 +67,7 @@ backup_database() {
         # Rückgabewert selbst prüfen: Die Funktion wird mit "|| warn" aufgerufen, und in einem
         # ||-Zusammenhang gilt set -e nicht. Ein fehlgeschlagener Abzug lief sonst als "OK" durch
         # und hinterliess eine leere .gz - die Sicherung war wertlos und keiner hat es gemerkt.
-        if ! "$dump" --single-transaction --quick --no-tablespaces "${ohne[@]}" -h "${host:-127.0.0.1}" -u "$benutzer" -p"$pass" "$name" \
+        if ! "$dump" --single-transaction --quick --no-tablespaces "${ohne[@]}" -h "${host:-127.0.0.1}" -u "$benutzer" "$name" \
             | gzip > "$ziel/datenbank-ohne-releases.sql.gz"; then
             rm -f "$ziel/datenbank-ohne-releases.sql.gz"
             warn "Abzug der Datenbank fehlgeschlagen (${mb} MB, Tabellen ausgelassen)"
@@ -76,7 +77,7 @@ backup_database() {
         return 0
     fi
 
-    if ! "$dump" --single-transaction --quick --no-tablespaces -h "${host:-127.0.0.1}" -u "$benutzer" -p"$pass" "$name" | gzip > "$ziel/datenbank.sql.gz"; then
+    if ! "$dump" --single-transaction --quick --no-tablespaces -h "${host:-127.0.0.1}" -u "$benutzer" "$name" | gzip > "$ziel/datenbank.sql.gz"; then
         rm -f "$ziel/datenbank.sql.gz"
         warn "Abzug der Datenbank fehlgeschlagen (${mb} MB)"
         return 1
@@ -151,7 +152,9 @@ restore_snapshot() {
     local snap="$1"
     [[ -d "$snap/code" ]] || { warn "Keine Sicherung zum Zurückholen in $snap"; return 1; }
     warn "Update fehlgeschlagen. Hole den vorherigen Stand zurück ..."
+    [[ -d "$snap/code/vendor" ]] && rm -rf "$APP_DIR/vendor"   # Pakete ganz ersetzen, nicht mischen
     cp -a "$snap/code/." "$APP_DIR/"
+    rm -f "$APP_DIR/bootstrap/cache/packages.php" "$APP_DIR/bootstrap/cache/services.php"
     (cd "$APP_DIR" && php artisan config:clear >/dev/null 2>&1; php artisan view:clear >/dev/null 2>&1) || true
     chown -R "$WEB_USER:$WEB_USER" "$APP_DIR" 2>/dev/null || true
     systemctl reload "php${PHP_VERSION}-fpm" 2>/dev/null || true
@@ -161,6 +164,27 @@ restore_snapshot() {
         warn "  gunzip -c $snap/datenbank.sql.gz | mysql -u <benutzer> -p <datenbank>"
     fi
     exit 1
+}
+
+# Laravel und die übrigen Pakete auf den neuesten Stand innerhalb ihrer Hauptversion bringen (Sicherheits-Updates).
+# Klappt das nicht, kommen die alten Pakete zurück und das Update läuft normal weiter.
+update_packages() {
+    command -v composer >/dev/null || { warn "composer fehlt, Pakete nicht aktualisiert"; return 0; }
+    [[ "${SKIP_PACKAGES:-0}" == 1 ]] && { warn "Pakete nicht aktualisiert (SKIP_PACKAGES=1)"; return 0; }
+    info "Pakete aktualisieren (Laravel und Zubehör, dauert ein paar Minuten)"
+    cp -a "$APP_DIR/vendor" "$SNAP/code/vendor" || { warn "Kein Platz für die Sicherung der Pakete, nicht aktualisiert"; rm -rf "$SNAP/code/vendor"; return 0; }
+    local ohne_dev=() log="$SNAP/pakete.log"
+    [[ -d "$APP_DIR/vendor/laravel/breeze" || -d "$APP_DIR/vendor/phpunit" ]] || ohne_dev=(--no-dev)
+    if (cd "$APP_DIR" && sudo -u "$WEB_USER" env HOME=/tmp COMPOSER_HOME="/tmp/.composer-$WEB_USER" COMPOSER_DISCARD_CHANGES=true \
+            timeout 900 composer update --with-all-dependencies --no-interaction --no-progress "${ohne_dev[@]}") >"$log" 2>&1 \
+        && (cd "$APP_DIR" && sudo -u "$WEB_USER" env HOME=/tmp php artisan --version) >>"$log" 2>&1; then
+        ok "Pakete aktuell ($(grep -cE '^ +- Upgrading .*=>.*\)$' "$log" || true) aktualisiert)"
+    else
+        rm -rf "$APP_DIR/vendor"
+        cp -a "$SNAP/code/vendor" "$APP_DIR/vendor"
+        cp -a "$SNAP/code/composer.lock" "$SNAP/code/composer.json" "$APP_DIR/" 2>/dev/null || true
+        warn "Pakete ließen sich nicht aktualisieren, die alten sind wieder da. Grund: $log"
+    fi
 }
 
 update_main() {
@@ -178,6 +202,7 @@ update_main() {
     SNAP="$BACKUP_DIR/$(date +%Y-%m-%d_%H%M%S)-v$old"
     info "Sicherung anlegen"
     mkdir -p "$SNAP"
+    chmod 700 "$BACKUP_DIR" "$SNAP"   # enthält Konten und API-Keys
     local p
     # artisan gehört dazu: zuruecksetzen.sh prüft die Sicherung auf VERSION UND artisan
     for p in "${OVERLAY_DIRS[@]}" public/img VERSION artisan composer.json composer.lock bootstrap/providers.php; do
@@ -226,6 +251,10 @@ update_main() {
     info "Datenbank und Zwischenspeicher"
     if command -v mysql >/dev/null; then tune_mariadb && ok "MariaDB: max_allowed_packet 64 MB, Timeouts 600 s"; fi
     chown -R "$WEB_USER:$WEB_USER" "$APP_DIR"
+    chmod 640 "$APP_DIR/.env"
+    # Zwischenspeicher der alten Version weg, sonst sucht Laravel nach Paketen, die es nicht mehr gibt
+    rm -f "$APP_DIR/bootstrap/cache/packages.php" "$APP_DIR/bootstrap/cache/services.php"
+    update_packages
     (cd "$APP_DIR" && sudo -u "$WEB_USER" php artisan migrate --force \
         && sudo -u "$WEB_USER" php artisan config:clear && sudo -u "$WEB_USER" php artisan route:clear \
         && sudo -u "$WEB_USER" php artisan view:clear && sudo -u "$WEB_USER" php artisan event:clear)
@@ -234,6 +263,7 @@ update_main() {
     (cd "$APP_DIR" && sudo -u "$WEB_USER" php artisan config:cache && sudo -u "$WEB_USER" php artisan route:cache \
         && sudo -u "$WEB_USER" php artisan view:cache && sudo -u "$WEB_USER" php artisan event:cache) >/dev/null \
         || { warn "Zwischenspeichern nicht möglich, läuft trotzdem (nur etwas langsamer)"; (cd "$APP_DIR" && sudo -u "$WEB_USER" php artisan config:clear && sudo -u "$WEB_USER" php artisan route:clear) >/dev/null; }
+    chmod 640 "$APP_DIR/bootstrap/cache/config.php" 2>/dev/null || true   # enthält die Zugangsdaten aus der .env
     ok "Datenbank aktuell"
 
     # Laufende Aufgaben mit altem Code beenden; der Zeitplan startet sie innerhalb weniger Minuten mit dem neuen Code neu.
@@ -248,6 +278,12 @@ update_main() {
     if ! command -v rsync >/dev/null; then
         apt-get install -y rsync >/dev/null && ok "rsync installiert" || warn "rsync nicht installiert (nur für Kopie auf zweiten Server nötig)"
     fi
+    # Links in Mails ("Passwort vergessen") kommen fest aus APP_URL
+    local adresse; adresse="$(grep -m1 '^APP_URL=' "$APP_DIR/.env" | cut -d= -f2- | tr -d '"'"'")"
+    case "$adresse" in
+        ''|*localhost*|*127.0.0.1*) warn "APP_URL in der .env ist \"${adresse:-leer}\". Trag dort deine öffentliche Adresse ein, sonst stimmen die Links in Mails nicht." ;;
+        *) ok "Links in Mails zeigen auf: $adresse" ;;
+    esac
     # bsdtar packt RAR-Archive mit gesammelten NZBs aus (ZIP kann PHP selbst)
     if ! command -v bsdtar >/dev/null; then
         apt-get install -y libarchive-tools >/dev/null 2>&1 && ok "bsdtar installiert (RAR beim NZB-Import)" || warn "bsdtar nicht installiert, RAR geht beim NZB-Import nicht (von Hand: apt install libarchive-tools)"

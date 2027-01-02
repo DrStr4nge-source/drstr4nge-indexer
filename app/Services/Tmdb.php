@@ -115,7 +115,7 @@ class Tmdb implements MetadataProvider, RefreshableProvider
         try {
             $res = $this->request()->get($path, $params + ['language' => config('indexer.tmdb.language')]);
         } catch (ConnectionException $e) {
-            throw new \RuntimeException('TMDB nicht erreichbar: ' . $e->getMessage());
+            throw new \RuntimeException('TMDB nicht erreichbar: ' . preg_replace('/api_key=[^&\s]+/', 'api_key=***', $e->getMessage()));
         }
         if ($res->status() === 401) {
             throw new \RuntimeException('TMDB-Key ungültig (401).');

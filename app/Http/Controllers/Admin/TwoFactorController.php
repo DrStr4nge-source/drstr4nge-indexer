@@ -8,6 +8,7 @@ use App\Support\Totp;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 /** Zwei-Faktor-Anmeldung (TOTP) für Admins */
 class TwoFactorController extends Controller
@@ -96,10 +97,17 @@ class TwoFactorController extends Controller
     {
         $user = $request->user();
         $request->validate(['code' => 'required|string|max:20']);
+        // Höchstens 20 falsche Codes am Tag: 6 pro Minute allein ließen sich tagelang durchprobieren
+        $key = '2fa-falsch:' . $user->id;
+        if (RateLimiter::tooManyAttempts($key, 20)) {
+            return back()->withErrors(['code' => 'Zu viele falsche Codes. Bitte morgen wieder versuchen oder die Sperre auf dem Server lösen: php artisan indexer:2fa-entsperren']);
+        }
         if (!$this->checkCode($user, $request->input('code'))) {
+            RateLimiter::hit($key, 86400);
             Log::warning("Falscher Zwei-Faktor-Code für {$user->email} von " . $request->ip());
             return back()->withErrors(['code' => 'Der Code stimmt nicht.']);
         }
+        RateLimiter::clear($key);
         $request->session()->regenerate();
         $request->session()->put('2fa_passed', $user->id);
         return redirect()->intended(route('admin.index'));

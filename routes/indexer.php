@@ -23,6 +23,7 @@ Route::post('/nowpayments/ipn', [VipController::class, 'nowpaymentsIpn'])->witho
 Route::middleware('guest')->group(function () {
     Route::get('/register', [RegisterController::class, 'create'])->name('register');
     Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:5,1');
+    Route::post('/forgot-password', [\App\Http\Controllers\ForgotPasswordController::class, 'store'])->name('password.email'); // ersetzt Breeze
 });
 
 // Eingeloggte User
@@ -42,7 +43,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/hochladen', [\App\Http\Controllers\UploadController::class, 'index'])->name('uploads');
     Route::post('/hochladen', [\App\Http\Controllers\UploadController::class, 'store'])->name('uploads.store')->middleware('throttle:30,1');
     Route::get('/vip', [VipController::class, 'index'])->name('vip');
-    Route::post('/vip/buy/{plan}', [VipController::class, 'buy'])->name('vip.buy');
+    Route::post('/vip/buy/{plan}', [VipController::class, 'buy'])->name('vip.buy')->middleware('throttle:10,1');
 });
 
 // Admin

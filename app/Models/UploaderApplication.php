@@ -2,6 +2,7 @@
 namespace App\Models;
 
 use App\Support\Brand;
+use App\Support\SiteUrl;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -51,7 +52,7 @@ class UploaderApplication extends Model
             $this->user->makeUploader();
         }
         $text = ($accept
-            ? "deine Bewerbung wurde angenommen. Du bist jetzt Uploader und hast damit VIP.\n\nHochladen: " . route('uploads')
+            ? "deine Bewerbung wurde angenommen. Du bist jetzt Uploader und hast damit VIP.\n\nHochladen: " . SiteUrl::route('uploads')
             : 'deine Bewerbung als Uploader wurde leider nicht angenommen.') . ($answer ? "\n\nNachricht dazu: $answer" : '');
         self::mail([$this->user->email], 'Deine Uploader-Bewerbung', "Hallo {$this->user->name},\n\n$text");
         return true;
@@ -63,7 +64,7 @@ class UploaderApplication extends Model
         $site = Brand::name();
         try {
             foreach ($to as $adresse) {
-                Mail::raw("$text\n\n-- \n$site, " . url('/'), fn ($m) => $m->to($adresse)->subject("[$site] $subject"));
+                Mail::raw("$text\n\n-- \n$site, " . SiteUrl::to(), fn ($m) => $m->to($adresse)->subject("[$site] $subject"));
             }
         } catch (\Throwable $e) {
             Log::warning('Mail zur Uploader-Bewerbung nicht verschickt: ' . $e->getMessage());

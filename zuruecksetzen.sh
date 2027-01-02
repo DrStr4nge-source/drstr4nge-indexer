@@ -35,7 +35,9 @@ if [[ "${1:-}" == "--letzte" || "${1:-}" == "--sicherung" ]]; then
     echo "Sicherung: $snap (Version $vorher), installiert ist $jetzt."
     read -rp "Diesen Stand zurückholen? (ja/nein) [nein]: " ja
     [[ "${ja,,}" =~ ^(j|ja|y|yes)$ ]] || { echo "Abgebrochen, nichts geändert."; exit 0; }
+    [[ -d "$snap/code/vendor" ]] && rm -rf "$APP_DIR/vendor"   # Pakete ganz ersetzen, nicht mischen
     cp -a "$snap/code/." "$APP_DIR/"
+    rm -f "$APP_DIR/bootstrap/cache/packages.php" "$APP_DIR/bootstrap/cache/services.php"
     (cd "$APP_DIR" && php artisan config:clear >/dev/null 2>&1; php artisan view:clear >/dev/null 2>&1) || true
     chown -R www-data:www-data "$APP_DIR" 2>/dev/null || true
     systemctl reload php8.5-fpm 2>/dev/null || true

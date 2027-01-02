@@ -2,6 +2,29 @@
 
 Alle wichtigen Änderungen am DrStr4nge Indexer. Die Versionen bis 1.8 wurden rückblickend aus der Entwicklung zusammengefasst.
 
+## [1.43.0] – 2027-01-02
+
+Sicherheits-Update nach einer Prüfung des ganzen Programms. **Bitte zeitnah einspielen.**
+
+- **Eingeschleuster Code über die E-Mail-Adresse.** Wer sich mit einer präparierten Adresse registrierte, konnte im Browser des Admins Code ausführen, sobald dieser das Konto löschen wollte. Solche Adressen werden abgelehnt, und die Benutzerliste gibt sie sicher aus. Bei Adressen mit Apostroph (o'brien@…) fehlte dadurch auch die Rückfrage vor dem Löschen, sie kommt jetzt immer.
+- **Veraltete Pakete.** `update.sh` aktualisiert jetzt Laravel und alle Pakete innerhalb ihrer Hauptversion. Darin sind bekannte Lücken geschlossen, unter anderem beim Prüfen von Mail-Adressen. Klappt es nicht, kommen die alten Pakete zurück. Abschalten: `SKIP_PACKAGES=1`.
+- **Neues Passwort beendet alle anderen Sitzungen.** Bisher blieb ein Angreifer angemeldet.
+- **Neue E-Mail-Adresse nur mit aktuellem Passwort.**
+- **Zwei-Faktor-Anmeldung:** Passwort, Profil und API-Key eines Admins lassen sich erst nach dem Code ändern. Nach 20 falschen Codes ist bis zu einen Tag Schluss (`php artisan indexer:2fa-entsperren` hebt das auf).
+- **"Passwort vergessen"** verrät nicht mehr, ob es ein Konto gibt, und ist wie Anmeldung, Passwortwechsel und VIP-Kauf gegen Dauerfeuer gebremst.
+- **Sicherungen vor dem Update** (`/var/backups/drstr4nge`) und die `.env` kann nicht mehr jeder Benutzer des Servers lesen. Das Datenbank-Passwort steht nicht mehr in der Prozessliste.
+- Endlose Suchanfragen und riesige NZBs (über 400.000 Artikel) legen den Server nicht mehr lahm.
+- Der TMDB-Schlüssel landet nicht mehr im Log. Zusätzliche Schutz-Angaben für den Browser.
+
+Keine Datenbank-Wanderung, kein neuer .env-Eintrag.
+
+## [1.42.2] – 2027-01-02
+
+- **Sicherheit: Link in der Mail "Passwort vergessen" ließ sich umbiegen.** Der Link wurde aus dem Domainnamen der Anfrage gebaut, und den bestimmt der Absender. Ein Angreifer konnte so für ein fremdes Konto eine Mail auslösen, deren Link auf seine eigene Seite zeigt, und nach einem Klick des Opfers das Passwort neu setzen. Links in Mails kommen jetzt immer aus `APP_URL`. Dasselbe gilt für die Mails zu Uploader-Bewerbungen. **Bitte zeitnah einspielen.**
+- **Neu, freiwillig:** `INDEXER_HOSTS=deine-domain.de` in der `.env` weist Anfragen mit fremdem Domainnamen ganz ab. Neue Installationen mit Domain setzen das von selbst. Aufrufe über eine Heimnetz-IP gehen weiter.
+
+Keine Datenbank-Wanderung. `APP_URL` muss deine öffentliche Adresse enthalten, `update.sh` zeigt sie an.
+
 ## [1.42.1] – 2026-12-30
 
 - **Hochgeladene NZBs stehen sofort ganz oben.** Bisher wurden sie nach dem alten Usenet-Datum einsortiert: Ein Film vom November fehlte bei "Gerade reingekommen", und Radarr und Sonarr sahen ihn nicht als neu. Jetzt zählt der Zeitpunkt des Hochladens, das echte Datum steht weiter in der NZB. Schon hochgeladene Releases rückt das Update nach oben.
